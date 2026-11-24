@@ -1,9 +1,6 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:collection/collection.dart';
-import 'package:external_path/external_path.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:share_plus/share_plus.dart';
@@ -11,6 +8,7 @@ import 'package:tayseer_insight/globals.dart' as globals;
 import 'package:tayseer_insight/globals.dart';
 import 'package:tayseer_insight/services/audio_url.dart';
 import 'package:tayseer_insight/services/favorites_store.dart';
+import 'package:tayseer_insight/services/local_audio.dart';
 import 'package:tayseer_insight/utils/announcer.dart';
 import 'package:tayseer_insight/utils/aya_utils.dart';
 import 'package:tayseer_insight/utils/log.dart';
@@ -228,10 +226,8 @@ class SubPageState extends State<SubPage> {
     final last = lastAya ?? 1;
     if (currrentAya > last) currrentAya = last;
     if (currrentAya < 1) currrentAya = 1;
-    ayaofSuraValue.text = currrentAya.toString();
 
     _loadAyaText();
-    _updateShareUrl();
     await Future.wait([
       _loadAarabData(),
       _loadTafseerData(),
@@ -240,6 +236,10 @@ class SubPageState extends State<SubPage> {
     ]);
     await setPlayUrl();
     if (!mounted) return;
+    // The ayah number shown on screen (and the share link) change together with
+    // the audio address, so pressing Play can never play the previous ayah.
+    ayaofSuraValue.text = currrentAya.toString();
+    _updateShareUrl();
     setState(() {});
     if (data_ready) _announceExtras();
   }
@@ -391,32 +391,54 @@ class SubPageState extends State<SubPage> {
       aya: currrentAya,
       baseUrl: globals.audioUrl,
     );
+    // If a downloaded copy cannot be played, the player falls back to this.
+    audioPlayerQ.setFallbackUrl(path);
+    final reader = _readers!.firstWhereOrNull((e) => e['folder'] == globals.qre2Folder);
+    audioPlayerQ.setMetadata(
+      title: 'سورة ${suraNameValue.text}، الآية $currrentAya',
+      subtitle: reader == null ? null : '${reader['shikh']} - ${reader['khatma']}',
+    );
 
     // Prefer a downloaded copy when one exists (Android only).
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      try {
-        final s = pad3(currrentSora);
-        final a = pad3(currrentAya);
-        final dirs = await ExternalPath.getExternalStorageDirectories();
-        for (final root in dirs ?? const <String>[]) {
-          final local = '$root/Tayseer/Sound/${globals.qre2Folder}/S$s/S${s}A$a.mp3';
-          if (await File(local).exists()) {
-            path = local;
-            audioPlayerQ.setIsLocal(true);
-            break;
-          }
-        }
-      } catch (e) {
-        log('local audio lookup failed: $e');
-      }
+    final local = await LocalAudio.findAya(globals.qre2Folder, currrentSora, currrentAya);
+    if (local != null) {
+      path = local;
+      audioPlayerQ.setIsLocal(true);
     }
     audioPlayerQ.setPlayUrl(path);
   }
 
   // -------------------------------------------------------------- favourites
 
-  /// Saves the current ayah into favourite [slot] (0-based).
-  Future<void> _saveFavorite(int slot) async {
+  /// Saves the current ayah into favourite [slot] (0-based). If the slot already
+  /// holds something, asks before replacing it.
+  Future<void> _saveFavorite(int slot, {FavoriteEntry? existing}) async {
+    if (existing != null) {
+      final replace = await showDialog<bool>(
+        context: context,
+        builder: (context) => AppAlertDialog(
+          title: 'استبدال المفضلة؟',
+          content: Text('سيتم استبدال: ${existing.label}',
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          actions: [
+            AppButton(
+              label: 'استبدال',
+              fontSize: 20,
+              minHeight: 52,
+              onPressed: () => Navigator.of(context).pop(true),
+            ),
+            AppButton(
+              label: 'إلغاء',
+              fontSize: 20,
+              minHeight: 52,
+              autofocus: true,
+              onPressed: () => Navigator.of(context).pop(false),
+            ),
+          ],
+        ),
+      );
+      if (replace != true || !mounted) return;
+    }
     final label = '${suraNameValue.text}($currrentAya) '
         '${firstWord ?? ''} ${secondWord ?? ''} ${thirdWord ?? ''}';
     await FavoritesStore.save(slot,
@@ -445,7 +467,7 @@ class SubPageState extends State<SubPage> {
                 fontSize: 18,
                 minHeight: 56,
                 autofocus: slot == 0,
-                onPressed: () => _saveFavorite(slot),
+                onPressed: () => _saveFavorite(slot, existing: entries[slot]),
               ),
             ),
         ],

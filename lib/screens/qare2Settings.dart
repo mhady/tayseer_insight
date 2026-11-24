@@ -2,6 +2,8 @@ import 'package:tayseer_insight/utils/log.dart';
 import 'package:flutter/material.dart';
 import 'package:tayseer_insight/widgets/app_scaffold.dart';
 import 'package:tayseer_insight/app/theme.dart';
+import 'package:tayseer_insight/services/local_audio.dart';
+import 'package:tayseer_insight/utils/announcer.dart';
 import 'package:tayseer_insight/services/settings_store.dart';
 
 import 'dart:convert';
@@ -10,12 +12,8 @@ import 'package:tayseer_insight/globals.dart' as globals;
 import 'package:tayseer_insight/widgets/loading_view.dart';
 // import 'package:simple_permissions/simple_permissions.dart';
 import 'dart:async';
-import 'dart:io';
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:collection/collection.dart';
-import 'package:flutter/foundation.dart';
 
 class Qare2Settings extends StatefulWidget {
   @override
@@ -25,93 +23,34 @@ class Qare2Settings extends StatefulWidget {
 }
 
 class Qare2SettingsState extends State<Qare2Settings> {
-  bool _allowWriteFile = false;
-  // String _mySelectedQARE2;
-  List<Map>? _myQare2 = null;
-// String _currVal = "ATolbaHfs";
-  bool isLocal = false;
-  String local = "محليآ - ";
+  List<Map>? _myQare2;
+  String local = "محلي - ";
   String? savedQare2 = "";
+
+  /// Readers whose recitations are downloaded on this phone.
+  final Set<String> _downloaded = {};
+
   @override
   void initState() {
     super.initState();
     _loadLocalJsonData();
-
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      //if (Platform.isAndroid) {
-      // requestWritePermission();
-
-    }
     getQare2();
   }
-///////////////////PERMISSION FOR ACCESSING INTERNAL STORAGE////////////
 
-  // requestWritePermission() async {
-  //   PermissionStatus permissionStatus = await SimplePermissions.requestPermission(Permission.ReadExternalStorage);
-  //   if (permissionStatus == PermissionStatus.authorized) {
-  //     setState(() {
-  //       _allowWriteFile = true;
-  //       log(true);
-  //     });
-  //   }
-  // }
+  Future<void> _loadLocalJsonData() async {
+    final json = await rootBundle.loadString("assets/data/switch_n.json");
+    final readers = List<Map>.from(jsonDecode(json) as List);
+    if (!mounted) return;
+    setState(() => _myQare2 = readers);
 
-// List<Map> shikhList;
-  List existList = [];
-  Future _loadLocalJsonData() async {
-    String jsonQARE2 = await rootBundle.loadString("assets/data/switch_n.json");
-    setState(() {
-      _myQare2 = List<Map>.from(jsonDecode(jsonQARE2) as List);
-      log("*******_myQare2: $_myQare2");
-      // List<dynamic> shikhList = new List<dynamic>.from(_myQare2);
-      List<dynamic> shikhList = _myQare2!.map((t) => t["folder"]).toList();
-
-      // shikhList=_myQare2.map((t) =>t["shikh"]).toList();
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        //if (Platform.isAndroid) {
-        log(shikhList);
-        log(shikhList.length);
-        int i = 0;
-        shikhList.forEach((str) async {
-          final dir = (await getExternalStorageDirectory())!.path;
-          //  log(dir);
-          String savedPath = '$dir' + "/Tayseer/Sound/" + str;
-          log(savedPath);
-          bool isExist = await Directory(savedPath).exists();
-          log(isExist);
-          if (isExist) {
-            setState(() {
-              existList.add([str, true]);
-            });
-          } else {
-            setState(() {
-              existList.add([str, false]);
-            });
-          }
-          i++;
-          log(existList);
-        });
-      }
-
-      // log( _myQare2.map((t) =>t["shikh"].toString()));
-    });
+    // Mark the readers that are downloaded (same folders the player uses).
+    final folders = {for (final r in readers) r["folder"].toString()};
+    final found = await Future.wait(folders.map((f) async => (f, await LocalAudio.hasReader(f))));
+    if (!mounted) return;
+    setState(() => _downloaded.addAll([for (final (f, yes) in found) if (yes) f]));
   }
 
-  checkLocal(String shikhVAlue) {
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      // if (Platform.isAndroid) {
-      if (existList.length > 0) {
-        var el = existList.firstWhereOrNull((e) => e[0] == shikhVAlue);
-        if (el != null && el[1] == true) {
-          return local;
-        } else {
-          return " ";
-        }
-      } else {
-        return " ";
-      }
-    }
-  }
+  String checkLocal(String folder) => _downloaded.contains(folder) ? local : " ";
 
 /////////////////////SAVE CHOOSEN QARE2 IN SHARED PREFRENCES////////////////////
   saveQare2() => SettingsStore.saveReader(globals.qre2Folder);
@@ -136,8 +75,9 @@ class Qare2SettingsState extends State<Qare2Settings> {
     return AppScaffold(
       title: 'اختر قارئ',
       body: SingleChildScrollView(
-        child: Container(
+        child: Material(
           // Solid card behind the list so the text never sits on the ornate pattern.
+          // Material (not a coloured Container) so focus / press highlights stay visible.
           color: AppColors.parchment,
           child: Column(
             children: _myQare2!
@@ -169,6 +109,8 @@ class Qare2SettingsState extends State<Qare2Settings> {
                         setState(() {
                           globals.qre2Folder = val as String;
                           saveQare2();
+                          Announcer.sayArabic(
+                              'تم اختيار القارئ ${t["shikh"]} - ${t["khatma"]}');
                           Navigator.of(context).pop();
                         });
                       },

@@ -146,6 +146,7 @@ class ExtrasState extends State<Extras> {
     _mode = _Mode.play;
     _current = i;
     _playText = '${_items[i]['text']}';
+    _player.setMetadata(title: _playText, subtitle: _title);
     _player.PlayGoogleDriveFile(_items[i]['file_id']);
     if (mounted) setState(() {});
   }

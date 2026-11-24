@@ -1,6 +1,7 @@
 package com.isgapps.tayseer_insight
 
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 
-class MainActivity: FlutterActivity() {
-}
+// AudioServiceActivity lets the background audio service share the Flutter
+// engine, so the lock-screen / notification controls reach the running app.
+class MainActivity : AudioServiceActivity()

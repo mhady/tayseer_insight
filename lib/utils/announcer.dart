@@ -9,6 +9,13 @@ import 'package:flutter/semantics.dart';
 class Announcer {
   Announcer._();
 
+  /// For use right before a screen is popped, when its context is about to be
+  /// gone. The app is Arabic / right-to-left.
+  static Future<void> sayArabic(String message) {
+    // ignore: deprecated_member_use
+    return SemanticsService.announce(message, TextDirection.rtl);
+  }
+
   static Future<void> say(BuildContext context, String message) {
     // ignore: deprecated_member_use
     return SemanticsService.announce(message, Directionality.of(context));

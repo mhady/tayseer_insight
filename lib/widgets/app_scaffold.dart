@@ -63,7 +63,17 @@ class AppScaffold extends StatelessWidget {
 
     PreferredSizeWidget? bottom;
     if (subtitle != null) {
-      final height = scaler.scale(17) * 1.6 + 10;
+      const subtitleStyle = TextStyle(color: AppColors.parchment, fontSize: 17);
+      // Measure the text at the user's size and width, so a subtitle that wraps
+      // onto two lines (large text) gets the room it needs instead of overflowing.
+      final painter = TextPainter(
+        text: TextSpan(text: subtitle, style: subtitleStyle),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+        textAlign: TextAlign.center,
+      )..layout(maxWidth: MediaQuery.sizeOf(context).width);
+      final height = painter.height + 12;
+      painter.dispose();
       bottom = PreferredSize(
         preferredSize: Size.fromHeight(height),
         child: Padding(
@@ -73,7 +83,7 @@ class AppScaffold extends StatelessWidget {
             child: Text(
               subtitle!,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.parchment, fontSize: 17),
+              style: subtitleStyle,
             ),
           ),
         ),
@@ -101,7 +111,7 @@ class AppScaffold extends StatelessWidget {
         ),
         bottom: bottom,
       ),
-      body: AppBackground(child: body),
+      body: AppBackground(child: SafeArea(top: false, child: body)),
       bottomNavigationBar: bottomBar,
     );
   }
@@ -125,11 +135,15 @@ class AppBottomBar extends StatelessWidget {
         ),
       ),
       margin: const EdgeInsets.only(bottom: 2),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.all(1),
-          child: stacked
+      // Navigation text still follows the user's size, but is capped at 2x: at
+      // larger sizes three wrapped buttons used to take over the whole screen.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 2.0,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(1),
+            child: stacked
               ? LayoutBuilder(builder: (context, constraints) {
                   final width = (constraints.maxWidth - 2) / 2;
                   return Wrap(
@@ -145,6 +159,7 @@ class AppBottomBar extends StatelessWidget {
                     for (final c in children) Expanded(child: c),
                   ],
                 ),
+          ),
         ),
       ),
     );

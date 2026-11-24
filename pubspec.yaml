@@ -39,12 +39,14 @@ dependencies:
   http: ^1.1.0
   shared_preferences: ^2.0.12
   provider: ^6.0.2
-  flutter_sound: ^9.2.13
   external_path: ^3.0.0
   permission_handler:
-  path_provider: ^2.1.1
   collection: ^1.18.0
   share_plus: ^13.3.1
+  just_audio: ^0.10.6
+  just_audio_background: ^0.0.1-beta.17
+  audio_session: ^0.2.4
+  audio_service: ^0.18.19
   
 dev_dependencies:
   flutter_test:

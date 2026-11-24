@@ -3,12 +3,8 @@ import 'package:tayseer_insight/widgets/app_scaffold.dart';
 import 'package:tayseer_insight/app/theme.dart';
 import 'package:tayseer_insight/services/settings_store.dart';
 
-import 'dart:convert';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:tayseer_insight/globals.dart' as globals;
-import 'package:shared_preferences/shared_preferences.dart';
 
-import 'dart:convert';
 
 class ShwahedSettings extends StatefulWidget {
   @override
@@ -42,7 +38,8 @@ class ShwahedSettingsState extends State<ShwahedSettings> {
     return AppScaffold(
       title: 'اختر الشواهد',
       body: SingleChildScrollView(
-        child: Container(
+        child: Material(
+          // Material (not a coloured Container) so focus / press highlights stay visible.
           color: AppColors.parchment,
           child: Column(
             children: globals.myshawahed

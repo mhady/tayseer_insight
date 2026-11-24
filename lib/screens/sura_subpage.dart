@@ -9,6 +9,7 @@ import 'package:tayseer_insight/utils/log.dart';
 import 'package:tayseer_insight/utils/nav.dart';
 import 'package:tayseer_insight/widgets/TyseerButton.dart';
 import 'package:tayseer_insight/widgets/app_button.dart';
+import 'package:tayseer_insight/widgets/app_dialog.dart';
 import 'package:tayseer_insight/widgets/app_scaffold.dart';
 import 'package:tayseer_insight/widgets/loading_view.dart';
 
@@ -193,10 +194,8 @@ class _AyaNumberDialogState extends State<_AyaNumberDialog> {
   @override
   Widget build(BuildContext context) {
     final max = widget.maxAya;
-    return AlertDialog(
-      semanticLabel: 'رقم الآية',
-      title: const Text('رقم الآية',
-          textAlign: TextAlign.center, style: TextStyle(fontSize: 26)),
+    return AppAlertDialog(
+      title: 'رقم الآية',
       content: TextField(
         controller: _controller,
         autofocus: true,
@@ -220,10 +219,6 @@ class _AyaNumberDialogState extends State<_AyaNumberDialog> {
         },
         onSubmitted: (_) => _submit(),
       ),
-      actionsAlignment: MainAxisAlignment.center,
-      actionsOverflowAlignment: OverflowBarAlignment.center,
-      actionsOverflowDirection: VerticalDirection.down,
-      actionsOverflowButtonSpacing: 6,
       actions: [
         AppButton(label: 'ذهاب', fontSize: 21, minHeight: 56, onPressed: _submit),
         AppButton(

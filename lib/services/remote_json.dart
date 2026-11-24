@@ -14,6 +14,10 @@ class RemoteDataException implements Exception {
   String toString() => 'RemoteDataException($message, $cause)';
 }
 
+/// Creates the HTTP client used when none is passed in. Tests replace this to
+/// serve canned responses to the real screens.
+http.Client Function() httpClientFactory = http.Client.new;
+
 /// Downloads a JSON array from [url].
 ///
 /// Adds what the screens were missing: a timeout, an HTTP status check and a
@@ -28,7 +32,7 @@ Future<List<Map>> fetchJsonList(
   Duration timeout = const Duration(seconds: 20),
   http.Client? client,
 }) async {
-  final c = client ?? http.Client();
+  final c = client ?? httpClientFactory();
   try {
     final response = await c.get(Uri.parse(url)).timeout(timeout);
     if (response.statusCode != 200) {

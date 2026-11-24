@@ -1,12 +1,11 @@
 import 'dart:async';
-import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
-import 'package:flutter_sound/flutter_sound.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:tayseer_insight/app/theme.dart';
+import 'package:tayseer_insight/audio/audio_engine.dart';
+import 'package:tayseer_insight/audio/just_audio_engine.dart';
 import 'package:tayseer_insight/utils/aya_utils.dart';
 import 'package:tayseer_insight/utils/log.dart';
 import 'package:tayseer_insight/widgets/app_button.dart';
@@ -17,15 +16,22 @@ const String audioErrorMessage = 'تعذر تشغيل الصوت. تأكد من 
 /// Plays one MP3 at a time (an ayah, a "khedma" or a "khatma" recording) and
 /// renders the play/stop/seek controls.
 ///
-/// Owner screens MUST call [dispose] from `State.dispose`; before this was
-/// added, audio kept playing after leaving a screen and progress listeners
-/// piled up on every play.
+/// Playback itself is done by an [AudioEngine] (`just_audio` in the app), which
+/// provides the lock-screen / notification / headset controls and handles phone
+/// calls and unplugged headphones. This class keeps the app's own state
+/// (started / paused / finished / error) in sync with it, including when the
+/// system or the notification pauses playback.
+///
+/// Owner screens MUST call [dispose] from `State.dispose`.
 class audioPlayerQuraat {
   audioPlayerQuraat({
     required this.onStateChanged,
     required this.oncompeleted,
     this.onError,
   });
+
+  /// Creates the audio backend. Tests replace this with a scripted fake.
+  static AudioEngine Function() engineFactory = JustAudioEngine.new;
 
   final VoidCallback onStateChanged;
   final VoidCallback oncompeleted;
@@ -38,13 +44,14 @@ class audioPlayerQuraat {
   static const Duration _skipButtonsMinDuration = Duration(seconds: 30);
   static const Duration _skipStep = Duration(seconds: 10);
 
+  AudioEngine? _engine;
+  final List<StreamSubscription<dynamic>> _subs = [];
+
   Duration _duration = Duration.zero;
   Duration _position = Duration.zero;
-
-  FlutterSoundPlayer? _player;
-  StreamSubscription<PlaybackDisposition>? _progressSub;
   bool _disposed = false;
   bool _dragging = false;
+  bool _loading = false;
 
   /// Incremented by every play()/stop()/dispose(); an in-flight play() that
   /// finds its token stale quietly gives up.
@@ -56,18 +63,25 @@ class audioPlayerQuraat {
   String audio_url = '';
   bool isLocal = false;
 
+  /// Online address to use if the local file cannot be played.
+  String _fallbackUrl = '';
+
+  /// Shown in the lock-screen notification.
+  String _title = 'تيسير القراءات';
+  String? _subtitle;
+
   /// Non-null after a failure, until the next play().
   String? errorMessage;
 
+  // ---------------------------------------------------------------- controls
+
   /// Lets widget tests render the controls with a known position/length
-  /// without starting the native player.
+  /// without starting any audio.
   @visibleForTesting
   void debugSetProgress({required Duration position, required Duration duration}) {
     _position = position;
     _duration = duration;
   }
-
-  // ---------------------------------------------------------------- controls
 
   /// Play/pause + stop buttons, skip buttons (long audio only) and the slider.
   Widget player_buttons(MediaQueryData AppMediaQueryData) {
@@ -190,6 +204,8 @@ class audioPlayerQuraat {
 
   Future PlayGoogleDriveFile(fileID) async {
     audio_url = 'https://drive.google.com/uc?export=mp3&id=$fileID';
+    isLocal = false;
+    _fallbackUrl = '';
     await play();
   }
 
@@ -200,6 +216,88 @@ class audioPlayerQuraat {
     audio_url = url;
   }
 
+  /// Online address to switch to when [isLocal] and the local file fails
+  /// (for example because Android 11+ blocks reading that folder).
+  void setFallbackUrl(String url) => _fallbackUrl = url;
+
+  /// Title/subtitle for the lock-screen notification of the NEXT play().
+  void setMetadata({required String title, String? subtitle}) {
+    _title = title;
+    _subtitle = subtitle;
+  }
+
+  // ----------------------------------------------------------------- engine
+
+  AudioEngine _ensureEngine() {
+    final existing = _engine;
+    if (existing != null) return existing;
+    final engine = engineFactory();
+    _engine = engine;
+    _subs
+      ..add(engine.positionStream.listen(_onPosition))
+      ..add(engine.durationStream.listen(_onDuration))
+      ..add(engine.playingStream.listen(_onPlaying))
+      ..add(engine.completedStream.listen((_) => _onFinished()))
+      ..add(engine.errorStream.listen(_onEngineError));
+    return engine;
+  }
+
+  void _notify() {
+    if (!_disposed) onStateChanged();
+  }
+
+  void _onPosition(Duration p) {
+    if (_disposed || _dragging) return;
+    final secondChanged = p.inSeconds != _position.inSeconds;
+    _position = p;
+    if (secondChanged) _notify(); // the slider only shows whole seconds
+  }
+
+  void _onDuration(Duration? d) {
+    if (_disposed || d == null || d == _duration) return;
+    _duration = d;
+    _notify();
+  }
+
+  /// The engine's own play/pause state: this is how a pause from the
+  /// notification, a headset button, a phone call or unplugged headphones
+  /// reaches the screen.
+  void _onPlaying(bool _) {
+    if (_disposed || _loading || isComplete) return;
+    // Use the engine's CURRENT state, not the event's value: events can arrive
+    // late (e.g. the "paused" caused by our own pause, after a quick resume).
+    final playing = _engine?.playing ?? false;
+    if (playing && !isStarted) {
+      isStarted = true;
+      isPaused = false;
+      _notify();
+    } else if (!playing && isStarted) {
+      isStarted = false;
+      isPaused = true;
+      _notify();
+    }
+  }
+
+  void _onFinished() {
+    if (_disposed || _loading) return;
+    isStarted = false;
+    isPaused = false;
+    isComplete = true;
+    _position = _duration;
+    _notify();
+    oncompeleted();
+  }
+
+  void _onEngineError(Object error) {
+    if (_disposed || _loading) return;
+    log('playback error: $error');
+    isStarted = false;
+    isPaused = false;
+    errorMessage = audioErrorMessage;
+    onError?.call(audioErrorMessage);
+    _notify();
+  }
+
   // ---------------------------------------------------------------- playback
 
   Future<void> play({String onlineURL = ''}) async {
@@ -208,82 +306,76 @@ class audioPlayerQuraat {
     if (audio_url.isEmpty) return;
 
     final token = ++_token;
+    bool stale() => _disposed || token != _token;
+
     errorMessage = null;
     isComplete = false;
+    isStarted = false;
+    isPaused = false;
+    _position = Duration.zero;
+    _duration = Duration.zero;
+    _loading = true;
     try {
-      await _release();
-      if (_disposed || token != _token) return;
-      _position = Duration.zero;
-      _duration = Duration.zero;
-
-      final player = await FlutterSoundPlayer().openPlayer();
-      if (player == null) throw StateError('audio player could not be opened');
-      if (_disposed || token != _token) {
-        await player.closePlayer();
-        return;
+      final engine = _ensureEngine();
+      try {
+        await engine.stop(); // drop whatever was loaded before
+      } catch (e) {
+        log('stop before play failed: $e');
       }
-      _player = player;
+      if (stale()) return;
 
       Duration? length;
-      if (isLocal) {
-        final status = await Permission.storage.status;
-        if (!status.isGranted) await Permission.storage.request();
-        final Uint8List buffer = await File(audio_url).readAsBytes();
-        length = await player.startPlayer(
-          fromDataBuffer: buffer,
-          codec: Codec.mp3,
-          whenFinished: () => _onFinished(token),
-        );
-      } else {
-        length = await player.startPlayer(
-          fromURI: audio_url,
-          codec: Codec.mp3,
-          whenFinished: () => _onFinished(token),
-        );
+      try {
+        length = await _load(engine, audio_url, isFile: isLocal);
+      } catch (e) {
+        if (stale()) return;
+        if (isLocal && _fallbackUrl.isNotEmpty) {
+          log('local file failed ($e); using the online copy');
+          isLocal = false;
+          audio_url = _fallbackUrl;
+          length = await _load(engine, audio_url, isFile: false);
+        } else {
+          rethrow;
+        }
       }
-      if (_disposed || token != _token) return;
+      if (stale()) return;
 
       _duration = length ?? Duration.zero;
       isStarted = true;
       isPaused = false;
-
-      await player.setSubscriptionDuration(const Duration(milliseconds: 300));
-      _progressSub = player.onProgress?.listen((e) {
-        if (_disposed || token != _token) return;
-        if (!_dragging) _position = e.position;
-        if (_duration == Duration.zero && e.duration > Duration.zero) {
-          _duration = e.duration;
-        }
-        onStateChanged();
-      });
-      onStateChanged();
+      _loading = false;
+      engine.play();
+      _notify();
     } catch (e) {
       log('play failed: $e');
-      if (_disposed || token != _token) return;
-      await _release();
+      if (stale()) return;
       isStarted = false;
       isPaused = false;
       errorMessage = audioErrorMessage;
       onError?.call(audioErrorMessage);
-      onStateChanged();
+      _notify();
+    } finally {
+      if (token == _token) _loading = false;
     }
   }
 
-  void _onFinished(int token) {
-    if (_disposed || token != _token) return;
-    isStarted = false;
-    isPaused = false;
-    isComplete = true;
-    _position = _duration;
-    onStateChanged();
-    oncompeleted();
+  Future<Duration?> _load(AudioEngine engine, String url, {required bool isFile}) async {
+    if (isFile) {
+      try {
+        final status = await Permission.storage.status;
+        if (!status.isGranted) await Permission.storage.request();
+      } catch (e) {
+        log('storage permission check failed: $e');
+      }
+    }
+    return engine.load(source: url, isFile: isFile, title: _title, subtitle: _subtitle);
   }
 
   Future<void> seek(Duration newDuration) async {
-    final player = _player;
-    if (player == null || !player.isOpen()) return;
+    final engine = _engine;
+    if (engine == null) return;
     try {
-      await player.seekToPlayer(newDuration);
+      await engine.seek(newDuration);
       _position = newDuration;
     } catch (e) {
       log('seek failed: $e');
@@ -302,60 +394,41 @@ class audioPlayerQuraat {
   Duration getPosition() => _position;
 
   Future<void> pause() async {
-    final player = _player;
+    final engine = _engine;
+    if (engine == null || !isStarted) return;
     try {
-      if (player != null && player.isOpen() && player.isPlaying) {
-        await player.pausePlayer();
-      }
+      await engine.pause();
     } catch (e) {
       log('pause failed: $e');
     }
     if (_disposed) return;
     isStarted = false;
     isPaused = true;
-    onStateChanged();
+    _notify();
   }
 
   Future<void> resume() async {
-    final player = _player;
-    if (!isPaused || player == null) return;
-    try {
-      await player.resumePlayer();
-    } catch (e) {
-      log('resume failed: $e');
-      return;
-    }
-    if (_disposed) return;
+    final engine = _engine;
+    if (!isPaused || engine == null) return;
+    engine.play();
     isPaused = false;
     isStarted = true;
-    onStateChanged();
+    _notify();
   }
 
   Future<void> stop() async {
     _token++; // cancels any play() still starting
-    await _release();
+    _loading = false;
+    try {
+      await _engine?.stop();
+    } catch (e) {
+      log('stop failed: $e');
+    }
     if (_disposed) return;
     isStarted = false;
     isPaused = false;
     _position = Duration.zero;
-    onStateChanged();
-  }
-
-  /// Stops playback and frees the native player and its listener.
-  Future<void> _release() async {
-    await _progressSub?.cancel();
-    _progressSub = null;
-    final player = _player;
-    _player = null;
-    if (player == null) return;
-    try {
-      if (player.isOpen()) {
-        await player.stopPlayer();
-        await player.closePlayer();
-      }
-    } catch (e) {
-      log('release failed: $e');
-    }
+    _notify();
   }
 
   /// Call from `State.dispose`. Safe to call more than once.
@@ -363,6 +436,16 @@ class audioPlayerQuraat {
     if (_disposed) return;
     _disposed = true;
     _token++;
-    unawaited(_release());
+    for (final s in _subs) {
+      unawaited(s.cancel());
+    }
+    _subs.clear();
+    final engine = _engine;
+    _engine = null;
+    if (engine != null) {
+      unawaited(engine.stop().then((_) => engine.dispose()).catchError((Object e) {
+        log('engine dispose failed: $e');
+      }));
+    }
   }
 }

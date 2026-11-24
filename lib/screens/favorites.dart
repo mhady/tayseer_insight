@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:tayseer_insight/globals.dart';
+import 'package:tayseer_insight/utils/announcer.dart';
 import 'package:tayseer_insight/services/favorites_store.dart';
 import 'package:tayseer_insight/widgets/app_button.dart';
 import 'package:tayseer_insight/widgets/app_scaffold.dart';
@@ -31,7 +32,10 @@ class FavoritesPageState extends State<Favorites> {
 
   void _open(int slot) {
     final entry = _entries[slot];
-    if (entry == null) return;
+    if (entry == null) {
+      Announcer.say(context, 'هذه المفضلة فارغة. أضف آية إليها من شاشة الآية');
+      return;
+    }
     final args = AyaSoraNumber(aya: _pad(entry.aya), sora: _pad(entry.sora));
     Navigator.pushNamed(context, 'subPage', arguments: args);
   }

@@ -6,7 +6,6 @@ import 'package:tayseer_insight/services/settings_store.dart';
 import 'package:tayseer_insight/widgets/loading_view.dart';
 import 'package:tayseer_insight/widgets/TyseerButton.dart';
 import 'package:tayseer_insight/widgets/app_scaffold.dart';
-import '../globals.dart';
 import './sura_subpage.dart';
 import 'package:tayseer_insight/globals.dart' as globals;
 

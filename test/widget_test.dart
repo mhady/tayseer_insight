@@ -12,6 +12,9 @@ import 'package:tayseer_insight/widgets/app_dialog.dart';
 import 'package:tayseer_insight/widgets/app_scaffold.dart';
 import 'package:tayseer_insight/widgets/loading_view.dart';
 
+import 'fakes/fake_audio_engine.dart';
+import 'support/harness.dart' show waitFor;
+
 Widget _wrap(Widget child, {double textScale = 1.0}) {
   return MaterialApp(
     locale: const Locale('ar'),
@@ -36,15 +39,7 @@ Future<void> _pumpApp(WidgetTester tester) async {
   expect(find.text('المفضلات'), findsOneWidget, reason: 'Home did not finish loading');
 }
 
-/// Waits (real time) until [finder] matches, pumping frames meanwhile.
-Future<void> _waitFor(WidgetTester tester, Finder finder, {int tries = 200}) async {
-  for (var i = 0; i < tries && finder.evaluate().isEmpty; i++) {
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-    await tester.pump();
-  }
-  await tester.pumpAndSettle();
-  expect(finder, findsWidgets, reason: 'timed out waiting for the expected widget');
-}
+late FakeAudioEngine engine;
 
 void main() {
   setUp(() {
@@ -52,6 +47,8 @@ void main() {
     // flutter_test stalls repeated asset loads in later tests unless the
     // bundle's cache is cleared between tests.
     rootBundle.clear();
+    engine = FakeAudioEngine();
+    audioPlayerQuraat.engineFactory = () => engine;
   });
 
   group('shared widgets', () {
@@ -297,14 +294,14 @@ void main() {
     // --- Open Al-Fatiha, ayah 7 (the LAST ayah) ---
     await tester.tap(find.bySemanticsLabel('من سورة الفاتحة إلى سورة الأنفال'));
     await tester.pumpAndSettle();
-    await _waitFor(tester, find.text('الفاتحة'));
+    await waitFor(tester, find.text('الفاتحة'));
     await tester.tap(find.text('الفاتحة'));
     await tester.pumpAndSettle();
     expect(find.text('رقم الآية (من 1 إلى 7)'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '٧'); // Arabic-Indic digit
     await tester.tap(find.text('ذهاب'));
     await tester.pumpAndSettle();
-    await _waitFor(tester, find.text('سورة الفاتحة، الآية 7 من 7'));
+    await waitFor(tester, find.text('سورة الفاتحة، الآية 7 من 7'));
     expect(tester.takeException(), isNull);
 
     // Next on the last ayah: stays put and does not crash (it used to throw).
@@ -315,20 +312,20 @@ void main() {
 
     // Previous moves one back...
     await tester.tap(find.text('السابق'));
-    await _waitFor(tester, find.text('سورة الفاتحة، الآية 6 من 7'));
+    await waitFor(tester, find.text('سورة الفاتحة، الآية 6 من 7'));
 
     // ...and rapid taps are queued; the newest target wins and nothing mixes.
     await tester.tap(find.text('السابق'));
     await tester.tap(find.text('السابق'));
     await tester.tap(find.text('السابق'));
-    await _waitFor(tester, find.text('سورة الفاتحة، الآية 3 من 7'));
+    await waitFor(tester, find.text('سورة الفاتحة، الآية 3 من 7'));
     expect(tester.takeException(), isNull);
 
     // Previous on the first ayah: stays put and does not crash.
     await tester.tap(find.text('السابق'));
-    await _waitFor(tester, find.text('سورة الفاتحة، الآية 2 من 7'));
+    await waitFor(tester, find.text('سورة الفاتحة، الآية 2 من 7'));
     await tester.tap(find.text('السابق'));
-    await _waitFor(tester, find.text('سورة الفاتحة، الآية 1 من 7'));
+    await waitFor(tester, find.text('سورة الفاتحة، الآية 1 من 7'));
     await tester.tap(find.text('السابق'));
     await tester.pumpAndSettle();
     expect(find.text('سورة الفاتحة، الآية 1 من 7'), findsOneWidget);
@@ -342,27 +339,118 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
 
-    // Continuous listening is a real on/off switch (it could never be turned off).
-    expect(find.text('استماع متواصل'), findsOneWidget);
+    // --- Favorites: pick a slot, confirm before replacing, empty slots save directly ---
+    Future<List<String>?> favorite(int n) async =>
+        (await SharedPreferences.getInstance()).getStringList('favorite$n');
+    await tester.ensureVisible(find.text('إضافة إلى المفضلات'));
+    await tester.pump();
+    await tester.tap(find.text('إضافة إلى المفضلات'));
+    await waitFor(tester, find.text('من فضلك اختر المفضلة'));
+    // Slot 1 already holds something: it asks first, and Cancel changes nothing.
+    await tester.tap(find.text('البقرة(255) الله لا إله'));
+    await tester.pumpAndSettle();
+    expect(find.text('استبدال المفضلة؟'), findsOneWidget);
+    expect(find.textContaining('البقرة(255)'), findsWidgets);
+    await tester.tap(find.text('إلغاء'));
+    await tester.pumpAndSettle();
+    expect((await favorite(1))![2], 'البقرة(255) الله لا إله');
+    expect(find.text('من فضلك اختر المفضلة'), findsOneWidget, reason: 'picker stays open');
+    // Replace: saved with sura 1 / aya 1, picker closes.
+    await tester.tap(find.text('البقرة(255) الله لا إله'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('استبدال'));
+    await tester.pumpAndSettle();
+    final replaced = (await favorite(1))!;
+    expect(replaced.sublist(0, 2), ['1', '1']);
+    expect(replaced[2], startsWith('الفاتحة(1)'));
+    expect(find.text('من فضلك اختر المفضلة'), findsNothing);
+    // An empty slot is saved straight away, without a confirmation.
+    await tester.tap(find.text('إضافة إلى المفضلات'));
+    await waitFor(tester, find.text('المفضلة الثانية'));
+    await tester.tap(find.text('المفضلة الثانية'));
+    await tester.pumpAndSettle();
+    expect(find.text('استبدال المفضلة؟'), findsNothing);
+    expect((await favorite(2))!.sublist(0, 2), ['1', '1']);
+
+    // --- Real playback through the (fake) engine ---
+    await tester.ensureVisible(find.text('تشغيل')); // the favorites steps scrolled down
+    await tester.pump();
+    await tester.tap(find.text('تشغيل'));
+    await waitFor(tester, find.text('إيقاف مؤقت'));
+    expect(engine.loads.single.source, 'https://sound.quraat.info/ATolbaHfs/S001/S001A001.mp3');
+    expect(engine.loads.single.title, 'سورة الفاتحة، الآية 1');
+    expect(engine.count('play'), 1);
+
+    // The notification / a phone call pauses audio -> the screen follows.
+    engine.emitSystemPause();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('تشغيل'), findsOneWidget);
+    // ...and Play resumes the same track without reloading it.
+    await tester.tap(find.text('تشغيل'));
+    await tester.pump();
+    expect(find.text('إيقاف مؤقت'), findsOneWidget);
+    expect(engine.loads.length, 1);
+
+    // --- Continuous listening is a real on/off switch ---
     await tester.ensureVisible(find.text('استماع متواصل'));
     await tester.pump();
     await tester.tap(find.text('استماع متواصل'));
     await tester.pump();
     expect(find.text('إيقاف الاستماع المتواصل'), findsOneWidget);
-    // No audio plugin in tests -> the failure is shown to the user, not swallowed.
-    await _waitFor(tester, find.text(audioErrorMessage));
+
+    // When an ayah finishes, the next one is loaded and played by itself...
+    engine.emitComplete();
+    await waitFor(tester, find.text('سورة الفاتحة، الآية 2 من 7'));
+    await waitFor(tester, find.text('إيقاف مؤقت'));
+    expect(engine.loads.last.source, 'https://sound.quraat.info/ATolbaHfs/S001/S001A002.mp3');
+    expect(engine.loads.last.title, 'سورة الفاتحة، الآية 2');
+
+    // ...up to the end of the sura, where it switches itself off.
+    for (var aya = 3; aya <= 7; aya++) {
+      engine.emitComplete();
+      await waitFor(tester, find.text('سورة الفاتحة، الآية $aya من 7'));
+    }
+    engine.emitComplete();
+    await waitFor(tester, find.text('استماع متواصل'));
+    expect(find.text('سورة الفاتحة، الآية 7 من 7'), findsOneWidget);
+    expect(find.text('إيقاف الاستماع المتواصل'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    // Turn it on and off by hand.
+    await tester.ensureVisible(find.text('استماع متواصل'));
+    await tester.pump();
+    await tester.tap(find.text('استماع متواصل'));
+    await tester.pump();
+    expect(find.text('إيقاف الاستماع المتواصل'), findsOneWidget);
     await tester.ensureVisible(find.text('إيقاف الاستماع المتواصل'));
     await tester.pump();
     await tester.tap(find.text('إيقاف الاستماع المتواصل'));
     await tester.pump();
     expect(find.text('استماع متواصل'), findsOneWidget);
 
+    // --- The real ayah screen stays usable at large system text sizes ---
+    for (final scale in [2.0, 3.0]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'ayah screen overflow at ${scale}x');
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    }
+    tester.platformDispatcher.clearAllTestValues();
+    await tester.pumpAndSettle();
+
+    // Leaving the screen stops the audio and releases the engine.
+    final stopsBefore = engine.count('stop');
+
     // Back to the sura list, forward again, then Home clears the history.
     await tester.tap(find.text('الرجوع'));
     await tester.pumpAndSettle();
+    expect(engine.count('stop'), greaterThan(stopsBefore));
+    expect(engine.disposed, isTrue, reason: 'the screen released its audio engine');
     expect(find.text('الفاتحة الى الأنفال'), findsOneWidget);
     await tester.tap(find.text('الرئيسية'));
-    await _waitFor(tester, find.text('المفضلات'));
+    await waitFor(tester, find.text('المفضلات'));
     expect(find.text('الرجوع'), findsNothing, reason: 'Home is the only route left');
     expect(tester.takeException(), isNull);
     handle.dispose();

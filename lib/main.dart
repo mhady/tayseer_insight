@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:just_audio_background/just_audio_background.dart';
+import 'package:tayseer_insight/utils/log.dart';
 import 'package:tayseer_insight/app/theme.dart';
 import 'package:tayseer_insight/screens/home.dart';
 import 'package:tayseer_insight/screens/settings.dart';
@@ -14,7 +16,21 @@ import './screens/farshiat_filter.dart';
 import './screens/shwahedSettings.dart';
 import './screens/khatamat.dart';
 
-void main() => runApp(const TayseerApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Media notification, lock-screen and headset controls, background playback.
+  // The app still starts (without those) if this fails.
+  try {
+    await JustAudioBackground.init(
+      androidNotificationChannelId: 'com.isgapps.tayseer_insight.audio',
+      androidNotificationChannelName: 'تشغيل الصوت',
+      androidNotificationOngoing: true,
+    );
+  } catch (e) {
+    log('background audio init failed: $e');
+  }
+  runApp(const TayseerApp());
+}
 
 class TayseerApp extends StatelessWidget {
   const TayseerApp({super.key});

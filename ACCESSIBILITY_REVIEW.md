@@ -1,6 +1,6 @@
 # Tayseer Insight (تيسير القراءات للمكفوفين) — Code & Accessibility Review
 
-> **Progress:** Phases 0, 1 and 2 are done (see §7 and §8). Resolved: A1–A8, B1–B3, B5, B6, and bugs 1–6 in §3. Still open: the rest of B4, B7, C, bug 10 (local audio permissions) and the Phase 3 audio service.
+> **Progress:** Phases 0–4 are done (see §7, §8, §9). Everything in §2 and §3 is resolved except what §9 lists under "Still open". What remains is **device verification** (`docs/TALKBACK_TEST_PLAN.md`).
 
 Scope: `tayseer_insight/lib` (v1.0.8+14), Android manifest, pubspec, tests. The `old/` folders are earlier copies and were not reviewed.
 Method: static read of every screen plus the audio player. **Nothing was run on a device, and no TalkBack test was done.** Items marked *(verify)* are inferred from the code and need a device check.
@@ -255,3 +255,33 @@ Add `meetsGuideline(androidTapTargetGuideline)`, `labeledTapTargetGuideline`, `t
 - B4 remainder: overwrite confirmation for favourites, feedback when tapping an empty favourite slot, and announcing a reader/tafseer selection.
 - B7/C: no in-app font-size or high-contrast setting yet; "محليآ" typo; bug 10 (storage permission for downloaded audio on Android 11+).
 - `tafseer_settings` / `qare2Settings` still `pop()` immediately after choosing.
+
+
+---
+
+## 9. Phases 3 and 4 — what changed
+
+### Phase 3 — audio engine and background playback
+- **`flutter_sound` replaced by `just_audio`** (+ `audio_session`, `just_audio_background`, `audio_service`). The player (`audioPlayerQuraat`) now talks to a small `AudioEngine` interface (`lib/audio/`), so its play / pause / finish / error logic is tested with a scripted fake and the real engine can be swapped in one place.
+- **One engine per screen, reused for every track** (before: a new native player for every play). Local files play with `AudioSource.file` (no more reading the whole file into memory); **if a local file cannot be read (Android 11+ scoped storage) it silently falls back to the online copy.**
+- **Lock-screen / notification / headset controls and background playback**: media notification titled "سورة …، الآية …" with the reader name; play/pause from the notification, a Bluetooth/wired headset or the lock screen is reflected on the app screen; audio keeps playing with the screen off. Audio focus is set up for spoken audio (a phone call or another app pauses; unplugging headphones pauses).
+- **Race fixed:** a late "paused" event from the engine could undo a quick resume; the player now reads the engine's *current* state instead of trusting event order.
+- **Race fixed:** the ayah number on screen changed before the audio address did, so pressing Play in that short window played the previous ayah. They now change together.
+- `RECORD_AUDIO` (added silently by the old sound plugin) and `WRITE_EXTERNAL_STORAGE` are removed; `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK` added. Target SDK raised 34 → 36; content is kept clear of the system navigation bar (edge-to-edge).
+- `services/local_audio.dart`: the reader picker and the player now look in the **same** folders for downloaded audio (they disagreed, and the picker crashed without external storage).
+
+### Remaining Phase 2 items, now done
+- Replacing a saved favourite asks first; empty favourite slots say so; choosing a reader / tafseer is announced; "محليآ" typo fixed.
+
+### Phase 4 — tests (136) and a manual plan
+- `audio_player_test.dart` (27): the player state machine against a fake engine — play, pause/resume, system pauses, completion, position/seek clamping, failures, local→online fallback, cancellation of slow loads, dispose.
+- `accessibility_test.dart` (53): **every screen and dialog at 1×, 2× and 3× system text** — no overflow, every tappable control ≥ 48 dp and labelled, text contrast (1×), screen titles are headings.
+- `screens_test.dart` + `phase2_widget_test.dart` + `widget_test.dart`: Khadamat/Khatamat with canned server data (levels, back behaviour, reader/reviewer, fallback file, opening from an ayah), settings persistence, ayah dialog, and the full path Home → sura → ayah → play → system pause → continuous listening to the end of the sura → favourites (confirm / empty slot) → back → Home.
+- **Real problems the new tests found and fixed:** the settings lists hid the focus/press highlight (a coloured `Container` instead of `Material`); the bottom navigation took over the screen at very large text (now capped at 2×); dialogs overflowed at large text (actions now move into the scrolling content); the ayah subtitle overflowed when it wrapped to two lines.
+- `docs/TALKBACK_TEST_PLAN.md`: the manual script (what to do and what should be *heard*) for TalkBack, background audio, low vision and keyboard/switch input.
+
+### Still open
+- **Nothing has been verified on a device or with TalkBack/VoiceOver.** Real playback with `just_audio`, the notification, headset buttons, call interruptions and the sound of the announcements are exactly what the manual plan is for.
+- `external_path` still applies the Kotlin Gradle plugin; Flutter warns that a future version will refuse it. It is only used to find downloaded audio, so it can be replaced when that happens.
+- No in-app font-size / high-contrast setting yet; iOS not built or tested; `cleartext` traffic is still allowed in the manifest.
+- Signing keys committed earlier remain in git history (see §4).

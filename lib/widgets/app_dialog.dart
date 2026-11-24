@@ -5,9 +5,53 @@ import 'package:tayseer_insight/app/theme.dart';
 import 'package:tayseer_insight/utils/announcer.dart';
 import 'package:tayseer_insight/widgets/app_button.dart';
 
-/// Generic accessible dialog: always has a title (so the screen reader names
-/// it), scrolls when the text is large, and stacks its actions when they do
-/// not fit side by side.
+/// Accessible dialog shell used by every dialog in the app.
+///
+/// * Always has a [title], so the screen reader names the dialog.
+/// * At normal text sizes the [actions] sit in the usual pinned button area.
+/// * At large text sizes (more than 1.5x) pinned buttons plus the title can be
+///   taller than the screen and overflow, so the actions move INTO the
+///   scrolling content instead and everything stays reachable.
+class AppAlertDialog extends StatelessWidget {
+  const AppAlertDialog({
+    super.key,
+    required this.title,
+    required this.content,
+    this.actions = const [],
+  });
+
+  final String title;
+  final Widget content;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final inline = AppTheme.textScale(context) > 1.5;
+    return AlertDialog(
+      semanticLabel: title,
+      title: Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 26)),
+      scrollable: inline,
+      content: inline
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                content,
+                for (final a in actions)
+                  Padding(padding: const EdgeInsets.only(top: 8), child: a),
+              ],
+            )
+          : SingleChildScrollView(child: content),
+      actionsAlignment: MainAxisAlignment.center,
+      actionsOverflowAlignment: OverflowBarAlignment.center,
+      actionsOverflowDirection: VerticalDirection.down,
+      actionsOverflowButtonSpacing: 6,
+      actions: inline ? null : actions,
+    );
+  }
+}
+
+/// Generic accessible dialog (see [AppAlertDialog]).
 Future<T?> showAppDialog<T>(
   BuildContext context, {
   required String title,
@@ -18,17 +62,7 @@ Future<T?> showAppDialog<T>(
   return showDialog<T>(
     context: context,
     barrierDismissible: barrierDismissible,
-    builder: (context) => AlertDialog(
-      semanticLabel: title,
-      title: Text(title,
-          textAlign: TextAlign.center, style: const TextStyle(fontSize: 26)),
-      content: SingleChildScrollView(child: content),
-      actionsAlignment: MainAxisAlignment.center,
-      actionsOverflowAlignment: OverflowBarAlignment.center,
-      actionsOverflowDirection: VerticalDirection.down,
-      actionsOverflowButtonSpacing: 6,
-      actions: actions,
-    ),
+    builder: (context) => AppAlertDialog(title: title, content: content, actions: actions),
   );
 }
 
@@ -80,45 +114,37 @@ class _TextActionsDialogState extends State<_TextActionsDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      semanticLabel: widget.title,
-      title: Text(widget.title,
-          textAlign: TextAlign.center, style: const TextStyle(fontSize: 26)),
+    return AppAlertDialog(
+      title: widget.title,
       content: ValueListenableBuilder<TextEditingValue>(
         valueListenable: widget.source,
-        builder: (context, value, _) => SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                value.text,
-                style: const TextStyle(
-                  color: AppColors.ink,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 20,
+        builder: (context, value, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              value.text,
+              style: const TextStyle(
+                color: AppColors.ink,
+                fontWeight: FontWeight.bold,
+                fontSize: 20,
+              ),
+            ),
+            if (_copied)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Semantics(
+                  liveRegion: true,
+                  child: const Text('تم النسخ',
+                      style: TextStyle(
+                          color: AppColors.ink,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold)),
                 ),
               ),
-              if (_copied)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: const Text('تم النسخ',
-                        style: TextStyle(
-                            color: AppColors.ink,
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold)),
-                  ),
-                ),
-            ],
-          ),
+          ],
         ),
       ),
-      actionsAlignment: MainAxisAlignment.center,
-      actionsOverflowAlignment: OverflowBarAlignment.center,
-      actionsOverflowDirection: VerticalDirection.down,
-      actionsOverflowButtonSpacing: 6,
       actions: [
         AppButton(label: 'مشاركة', fontSize: 20, minHeight: 52, onPressed: _share),
         AppButton(label: 'نسخ', fontSize: 20, minHeight: 52, onPressed: _copy),

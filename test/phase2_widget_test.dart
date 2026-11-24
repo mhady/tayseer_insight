@@ -11,6 +11,8 @@ import 'package:tayseer_insight/screens/sura_subpage.dart';
 import 'package:tayseer_insight/widgets/choice_list.dart';
 import 'package:tayseer_insight/widgets/track_player_panel.dart';
 
+import 'fakes/fake_audio_engine.dart';
+
 /// App shell with Arabic/RTL and a simple routing table; the routes in
 /// [routes] get the real screens, anything else shows a stub that records its
 /// arguments.
@@ -64,6 +66,7 @@ void main() {
     // flutter_test stalls repeated asset loads in later tests unless the
     // bundle's cache is cleared between tests.
     rootBundle.clear();
+    audioPlayerQuraat.engineFactory = () => FakeAudioEngine();
   });
 
   group('audio player controls', () {
@@ -125,8 +128,9 @@ void main() {
         oncompeleted: () {},
         onError: errors.add,
       );
+      audioPlayerQuraat.engineFactory =
+          () => FakeAudioEngine(failWhen: (_, __) => true);
       p.setPlayUrl('https://example.invalid/a.mp3');
-      // No native audio plugin exists in unit tests, so opening the player fails.
       await tester.runAsync(() => p.play());
       expect(errors, [audioErrorMessage]);
       expect(p.errorMessage, audioErrorMessage);
