@@ -6,7 +6,7 @@ import 'package:external_path/external_path.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
-import 'package:share/share.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:tayseer_insight/globals.dart' as globals;
 import 'package:tayseer_insight/globals.dart';
 import 'package:tayseer_insight/services/audio_url.dart';
@@ -398,7 +398,7 @@ class SubPageState extends State<SubPage> {
         final s = pad3(currrentSora);
         final a = pad3(currrentAya);
         final dirs = await ExternalPath.getExternalStorageDirectories();
-        for (final root in dirs) {
+        for (final root in dirs ?? const <String>[]) {
           final local = '$root/Tayseer/Sound/${globals.qre2Folder}/S$s/S${s}A$a.mp3';
           if (await File(local).exists()) {
             path = local;
@@ -463,11 +463,11 @@ class SubPageState extends State<SubPage> {
 
   void _shareAyah() {
     final box = context.findRenderObject() as RenderBox?;
-    Share.share(
-      '${ayahtextValue.text}  ${urlValue.text}',
+    SharePlus.instance.share(ShareParams(
+      text: '${ayahtextValue.text}  ${urlValue.text}',
       sharePositionOrigin:
           box == null ? null : box.localToGlobal(Offset.zero) & box.size,
-    );
+    ));
   }
 
   // ------------------------------------------------------- extras (khedma)

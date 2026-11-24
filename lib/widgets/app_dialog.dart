@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:share/share.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:tayseer_insight/app/theme.dart';
 import 'package:tayseer_insight/utils/announcer.dart';
 import 'package:tayseer_insight/widgets/app_button.dart';
@@ -64,11 +64,11 @@ class _TextActionsDialogState extends State<_TextActionsDialog> {
 
   void _share() {
     final box = context.findRenderObject() as RenderBox?;
-    Share.share(
-      widget.source.text,
+    SharePlus.instance.share(ShareParams(
+      text: widget.source.text,
       sharePositionOrigin:
           box == null ? null : box.localToGlobal(Offset.zero) & box.size,
-    );
+    ));
   }
 
   Future<void> _copy() async {
