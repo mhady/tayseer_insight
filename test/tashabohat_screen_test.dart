@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,7 @@ import 'package:tayseer_insight/screens/subpage.dart';
 import 'package:tayseer_insight/services/remote_json.dart';
 import 'package:tayseer_insight/screens/tashabohat.dart';
 import 'package:tayseer_insight/services/tashaboh_store.dart';
+import 'package:tayseer_insight/services/voweled_quran.dart';
 
 import 'fakes/fake_audio_engine.dart';
 import 'support/harness.dart';
@@ -18,8 +20,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
+    rootBundle.clear();
     SharedPreferences.setMockInitialValues({});
     TashabohStore.resetForTest();
+    VoweledQuran.resetForTest();
   });
 
   testWidgets('shows the wording, hint, count and every ayah of the group', (tester) async {
@@ -55,16 +59,57 @@ void main() {
 
     expect(find.text('المتشابهات (9)'), findsOneWidget);
     expect(find.textContaining('بالأعراف في 4 قصص'), findsOneWidget);
-    expect(find.textContaining('الآية الحالية: المؤمنون 32'), findsOneWidget);
-    expect(find.text('الأعراف 59'), findsOneWidget);
-    expect(find.text('هود 50'), findsOneWidget);
-    // The ayah text is shown under its title.
-    expect(find.textContaining('لقد أرسلنا نوحا'), findsWidgets);
+    expect(find.textContaining('الآية الحالية: المُؤْمِنُون 32'), findsOneWidget);
+    expect(find.text('الأَعْرَاف 59'), findsOneWidget);
+    expect(find.text('هُود 50'), findsOneWidget);
+    // The ayah text is shown under its title, with vowels (so it is read right).
+    expect(find.textContaining('لَقَدْ أَرْسَلْنَا نُوحًا'), findsWidgets);
 
-    await tester.tap(find.text('هود 50'));
+    await tester.tap(find.text('هُود 50'));
     await tester.pumpAndSettle();
     final args = pushed['subPage'] as AyaSoraNumber;
     expect([args.sora, args.aya], ['011', '050']);
+  });
+
+  testWidgets('TalkBack: every ayah is its own named button, and no stray hints',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    tester.view.physicalSize = const Size(900, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final h = Harness({'tashabohat': (_) => const Tashabohat()});
+    await tester.pumpWidget(h.app);
+    await h.open(tester, 'tashabohat',
+        arguments: const TashabohatArgs(sura: 23, aya: 32));
+    await waitFor(tester, find.text('مالكم من إله غيره'));
+
+    final labels = <String>[];
+    final hints = <String>[];
+    void walk(SemanticsNode node) {
+      final data = node.getSemanticsData();
+      if (data.hint.isNotEmpty) hints.add(data.hint);
+      if (data.flagsCollection.toStrings().contains('isButton') &&
+          data.label.startsWith('سورة')) {
+        labels.add(data.label);
+      }
+      node.visitChildren((c) {
+        walk(c);
+        return true;
+      });
+    }
+
+    walk(tester.getSemantics(find.byType(MaterialApp)));
+
+    // Regression: a hint wrapped around each button used to merge into one big
+    // node, and TalkBack repeated "يفتح الآية" for every tile before reading.
+    expect(hints, isEmpty);
+    // 9 ayat in the group, the current one is not a button.
+    expect(labels, hasLength(8));
+    expect(labels.first, startsWith('سورة الأَعْرَاف، الآية 59'));
+    // The pronounceable (voweled) text is part of what is read.
+    expect(labels.first, contains('نُوحًا'));
+    handle.dispose();
   });
 
   group('"المتشابهات" button on the ayah screen', () {

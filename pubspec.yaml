@@ -81,6 +81,7 @@ flutter:
     - assets/data/sura_data.json
     - assets/data/switch_n.json
     - assets/data/tashaboh.json
+    - assets/data/quran_voweled.json
     - assets/data/tafseerat.json
     - assets/data/osool.json
     - assets/data/zyadat.json

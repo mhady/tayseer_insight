@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:tayseer_insight/app/theme.dart';
 import 'package:tayseer_insight/globals.dart' as globals;
 import 'package:tayseer_insight/services/tashaboh_store.dart';
+import 'package:tayseer_insight/services/voweled_quran.dart';
 import 'package:tayseer_insight/utils/aya_utils.dart';
 import 'package:tayseer_insight/utils/log.dart';
 import 'package:tayseer_insight/widgets/app_scaffold.dart';
@@ -62,6 +63,11 @@ class _TashabohatState extends State<Tashabohat> {
           jsonDecode(await rootBundle.loadString('assets/data/sura_data.json')) as List);
       if (globals.AyaTextList.isEmpty) await globals.LoadData().getAyaTextList();
 
+      // Voweled text and names are what the screen shows and the screen reader
+      // reads (plain Arabic is pronounced by guesswork). The plain copies are
+      // the fallback if the voweled file is unavailable.
+      final voweled = await VoweledQuran.load();
+
       final wanted = {for (final g in groups) ...g.members};
       final texts = <AyaRef, String>{};
       for (final item in globals.AyaTextList) {
@@ -69,12 +75,18 @@ class _TashabohatState extends State<Tashabohat> {
         final aya = int.tryParse('${item['ayah']}');
         if (sura == null || aya == null) continue;
         final ref = AyaRef(sura, aya);
-        if (wanted.contains(ref)) texts[ref] = '${item['ayahtext'] ?? ''}'.trim();
+        if (wanted.contains(ref)) {
+          texts[ref] = voweled.ayaText(sura, aya) ?? '${item['ayahtext'] ?? ''}'.trim();
+        }
       }
       if (!mounted) return;
       setState(() => _loaded = _Loaded(
             groups,
-            {for (final s in suras) s['sura_order'] as int: '${s['sura_name']}'},
+            {
+              for (final s in suras)
+                s['sura_order'] as int:
+                    voweled.suraName(s['sura_order'] as int) ?? '${s['sura_name']}',
+            },
             texts,
           ));
     } catch (e, st) {
@@ -260,14 +272,15 @@ class _AyaTile extends StatelessWidget {
       );
     }
 
-    return Semantics(
-      hint: 'يفتح الآية',
-      child: ElevatedButton(
-        style: AppTheme.buttonStyle(minHeight: 64)
-            .copyWith(alignment: AlignmentDirectional.centerStart),
-        onPressed: onOpen,
-        child: content,
-      ),
+    // No extra Semantics wrapper here: a non-container wrapper around a button
+    // merges its hint into the enclosing screen node, and TalkBack then read
+    // "يفتح الآية" once per tile on one giant item. The button role is already
+    // announced by TalkBack.
+    return ElevatedButton(
+      style: AppTheme.buttonStyle(minHeight: 64)
+          .copyWith(alignment: AlignmentDirectional.centerStart),
+      onPressed: onOpen,
+      child: content,
     );
   }
 }
