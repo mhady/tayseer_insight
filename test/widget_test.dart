@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tayseer_insight/audioPlayerQuraat.dart';
 import 'package:tayseer_insight/globals.dart' as globals;
 import 'package:tayseer_insight/main.dart';
+import 'package:tayseer_insight/services/connectivity.dart';
 import 'package:tayseer_insight/services/favorites_store.dart';
 import 'package:tayseer_insight/widgets/app_back_button.dart';
 import 'package:tayseer_insight/widgets/app_button.dart';
@@ -44,6 +45,8 @@ late FakeAudioEngine engine;
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    // Offline: Home shows the sura groups (online it shows voice search).
+    Connectivity.checker = () async => false;
     // flutter_test stalls repeated asset loads in later tests unless the
     // bundle's cache is cleared between tests.
     rootBundle.clear();
@@ -249,13 +252,14 @@ void main() {
     expect(Localizations.localeOf(context).languageCode, 'ar');
 
     // --- Home content and spoken labels ---
-    expect(find.byType(ElevatedButton), findsNWidgets(12 + 4)); // 12 groups + 4 nav
+    expect(find.byType(ElevatedButton), findsNWidgets(1 + 12 + 4)); // search + 12 groups + 4 nav
+    expect(find.bySemanticsLabel('البحث الصوتي. قل اسم سورة أو جزءًا من آية'), findsOneWidget);
     expect(find.bySemanticsLabel('من سورة الفاتحة إلى سورة الأنفال'), findsOneWidget);
     expect(find.bySemanticsLabel('من سورة العصر إلى سورة الناس'), findsOneWidget);
     expect(find.text('الخدمات'), findsOneWidget);
-    // First group sits on the right in RTL.
-    expect(tester.getTopRight(find.byType(ElevatedButton).first).dx,
-        greaterThan(tester.getTopRight(find.byType(ElevatedButton).at(1)).dx));
+    // First group (after the search button) sits on the right in RTL.
+    expect(tester.getTopRight(find.byType(ElevatedButton).at(1)).dx,
+        greaterThan(tester.getTopRight(find.byType(ElevatedButton).at(2)).dx));
 
     // --- Every screen survives large system text without overflow ---
     final navigator = tester.state<NavigatorState>(find.byType(Navigator));

@@ -15,6 +15,7 @@ import './screens/sura_subpage.dart';
 import './screens/farshiat_filter.dart';
 import './screens/shwahedSettings.dart';
 import './screens/khatamat.dart';
+import './screens/voice_search.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -64,6 +65,7 @@ class TayseerApp extends StatelessWidget {
         'frashiatFilter': (context) => FarshiatFilter(),
         'shwahedSettings': (context) => ShwahedSettings(),
         'Khatamat': (context) => Khatamat(),
+        'voiceSearch': (context) => const VoiceSearch(),
       },
     );
   }
