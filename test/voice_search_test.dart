@@ -317,8 +317,57 @@ void main() {
       await tester.tap(find.text('اضغط وتحدث'));
       await tester.pumpAndSettle();
       voice.onListening!(false); // end of speech, nothing was said
-      await tester.pumpAndSettle();
+      await tester.pump();
+      expect(find.textContaining('لم أسمع شيئًا'), findsNothing); // still waiting
+      await tester.pump(const Duration(seconds: 3));
       expect(find.textContaining('لم أسمع شيئًا'), findsOneWidget);
+    });
+
+    testWidgets('words that arrive after "listening ended" cancel "nothing heard"',
+        (tester) async {
+      await open(tester);
+      await tester.tap(find.text('اضغط وتحدث'));
+      await tester.pumpAndSettle();
+      voice.onListening!(false);
+      await tester.pump(const Duration(seconds: 1));
+      voice.onWords!('سورة الإخلاص', true);
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.textContaining('لم أسمع شيئًا'), findsNothing);
+      expect(find.text('الإخلاص — آية 1'), findsOneWidget);
+    });
+
+    testWidgets('an empty final result after good words keeps the results',
+        (tester) async {
+      await open(tester);
+      await tester.tap(find.text('اضغط وتحدث'));
+      await tester.pumpAndSettle();
+      voice.onWords!('سورة الإخلاص', false);
+      voice.onListening!(false); // searches the words by itself
+      await tester.pump();
+      voice.onWords!('', true); // the recogniser's empty final result
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.textContaining('لم أسمع شيئًا'), findsNothing);
+      expect(find.text('الإخلاص — آية 1'), findsOneWidget);
+      expect(find.text('سورة الإخلاص'), findsOneWidget); // still in the box
+    });
+
+    testWidgets('nothing heard clears the old results instead of contradicting them',
+        (tester) async {
+      await open(tester);
+      await tester.tap(find.text('اضغط وتحدث'));
+      await tester.pumpAndSettle();
+      voice.onWords!('سورة الإخلاص', true);
+      await tester.pumpAndSettle();
+      expect(find.text('الإخلاص — آية 1'), findsOneWidget);
+
+      await tester.tap(find.text('جارٍ الاستماع… اضغط للإيقاف'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('اضغط وتحدث'));
+      await tester.pumpAndSettle();
+      voice.onListening!(false); // second try: silence
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.textContaining('لم أسمع شيئًا'), findsOneWidget);
+      expect(find.text('الإخلاص — آية 1'), findsNothing);
     });
 
     testWidgets('network and busy errors say what to do', (tester) async {

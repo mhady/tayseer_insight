@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -63,6 +64,13 @@ class VoiceSearchBodyState extends State<VoiceSearchBody> {
   bool _listening = false;
   bool _heardWords = false;
 
+  /// A search ran since listening started (from speech or from typing).
+  bool _searchedThisListen = false;
+
+  /// Waits a moment before saying nothing was heard: the recogniser may still
+  /// deliver its words after it reports that listening ended.
+  Timer? _noSpeechTimer;
+
   /// Set when the only fix is in the phone's settings (permission refused for
   /// good): a button to open them is shown under the status.
   bool _offerSettings = false;
@@ -87,6 +95,7 @@ class VoiceSearchBodyState extends State<VoiceSearchBody> {
 
   @override
   void dispose() {
+    _noSpeechTimer?.cancel();
     _voice?.cancel();
     _controller.dispose();
     _focus.dispose();
@@ -145,6 +154,8 @@ class VoiceSearchBodyState extends State<VoiceSearchBody> {
     }
     _offerSettings = false;
     _problemShown = false;
+    _noSpeechTimer?.cancel();
+    _searchedThisListen = false;
     _heardWords = false;
     _lastWords = '';
     _searchedWords = '';
@@ -173,7 +184,13 @@ class VoiceSearchBodyState extends State<VoiceSearchBody> {
 
   void _onWords(String words, bool isFinal) {
     if (!mounted) return;
-    if (words.trim().isNotEmpty) _heardWords = true;
+    if (words.trim().isEmpty) {
+      // An empty final result after good words must not wipe them.
+      if (_heardWords) return;
+    } else {
+      _heardWords = true;
+      _noSpeechTimer?.cancel();
+    }
     _lastWords = words;
     _controller.text = words;
     _controller.selection = TextSelection.collapsed(offset: words.length);
@@ -183,11 +200,18 @@ class VoiceSearchBodyState extends State<VoiceSearchBody> {
   /// Listening has ended: search what was heard, with no button to press.
   void _searchWhenDone() {
     if (_lastWords.trim().isEmpty) {
-      // Listening ended with nothing heard: say so, never end in silence.
-      if (!_problemShown) {
+      // Listening ended with nothing heard: say so, never end in silence. But
+      // not when words were heard, a search already ran, or a reason was shown.
+      bool settled() => _heardWords || _searchedThisListen || _problemShown;
+      if (settled()) return;
+      _noSpeechTimer?.cancel();
+      _noSpeechTimer = Timer(const Duration(milliseconds: 2500), () {
+        if (!mounted || settled()) return;
         _problemShown = true;
+        // Old results beside "nothing heard" would contradict each other.
+        setState(() => _result = SearchResult.empty);
         _setStatus('لم أسمع شيئًا. اضغط على زر التحدث وحاول مرة أخرى');
-      }
+      });
       return;
     }
     if (_lastWords == _searchedWords) return;
@@ -248,6 +272,8 @@ class VoiceSearchBodyState extends State<VoiceSearchBody> {
       return;
     }
     final result = search.search(query);
+    _searchedThisListen = true;
+    _noSpeechTimer?.cancel();
     setState(() {
       _result = result;
       _status = _summary(result);
