@@ -11,9 +11,11 @@ import 'package:tayseer_insight/screens/khatamat.dart';
 import 'package:tayseer_insight/screens/qare2Settings.dart';
 import 'package:tayseer_insight/screens/settings.dart';
 import 'package:tayseer_insight/screens/shwahedSettings.dart';
+import 'package:tayseer_insight/screens/subpage.dart';
 import 'package:tayseer_insight/screens/sura_subpage.dart';
 import 'package:tayseer_insight/screens/tafseer_settings.dart';
 import 'package:tayseer_insight/screens/taqdemat.dart';
+import 'package:tayseer_insight/screens/voice_search.dart';
 import 'package:tayseer_insight/services/remote_json.dart';
 import 'package:tayseer_insight/widgets/app_dialog.dart';
 import 'package:tayseer_insight/widgets/loading_view.dart';
@@ -25,6 +27,7 @@ import 'support/harness.dart';
 ///  * nothing overflows or throws,
 ///  * every tappable control is at least 48x48 dp (Android guideline),
 ///  * every tappable control has a text label,
+///  * TalkBack never stops on something unnamed, dead or invisible,
 ///  * (normal size) text has enough contrast with what is behind it.
 ///
 /// A [_Screen] knows how to reach one state of the app.
@@ -42,7 +45,91 @@ Future<void> _tapAndWait(WidgetTester tester, String text, String thenExpect) as
   await waitFor(tester, find.text(thenExpect));
 }
 
+/// Walks the semantics tree the way TalkBack receives it and lists the stops a
+/// user would complain about. The Flutter guidelines above accept all of these.
+List<String> _badTalkBackStops(WidgetTester tester) {
+  final problems = <String>[];
+  void walk(SemanticsNode node, {bool inDialog = false}) {
+    final data = node.getSemanticsData();
+    final flags = data.flagsCollection.toStrings();
+    final actions = [
+      for (final a in SemanticsAction.values)
+        if (data.hasAction(a)) a,
+    ];
+    final what = 'node #${node.id} "${data.label}" $flags ${node.rect.size}';
+    final named = data.label.trim().isNotEmpty;
+    // Same rule as Android's accessibility bridge, minus scroll containers.
+    final stop = !flags.contains('scopesRoute') &&
+        (flags.contains('isFocusable') ||
+            flags.contains('isButton') ||
+            flags.contains('isTextField') ||
+            actions.contains(SemanticsAction.tap) ||
+            data.value.isNotEmpty);
+    if (stop && !named) problems.add('no name: $what');
+    // A focused button pulls TalkBack past the dialog's message.
+    inDialog = inDialog || flags.contains('namesRoute');
+    if (inDialog && flags.contains('isButton') && flags.contains('isFocused')) {
+      problems.add('button steals the reader focus in a dialog: $what');
+    }
+    if (flags.contains('isButton') &&
+        !flags.contains('hasEnabledState') &&
+        !actions.contains(SemanticsAction.tap)) {
+      problems.add('button that does nothing: $what');
+    }
+    if (actions.contains(SemanticsAction.dismiss)) {
+      problems.add('invisible dismiss layer: $what');
+    }
+    // Children of a merging node are not separate stops.
+    if (node.mergeAllDescendantsIntoThisNode) return;
+    // A name with no role or action, wrapped around the control it names.
+    var wrapsSlider = false;
+    node.visitChildren((child) {
+      if (child.getSemanticsData().flagsCollection.toStrings().contains('isSlider')) {
+        wrapsSlider = true;
+      }
+      return true;
+    });
+    if (named && actions.isEmpty && wrapsSlider) {
+      problems.add('slider name separate from the slider: $what');
+    }
+    final dialog = inDialog;
+    node.visitChildren((child) {
+      walk(child, inDialog: dialog);
+      return true;
+    });
+  }
+
+  walk(tester.getSemantics(find.byType(MaterialApp)));
+  return problems;
+}
+
+Future<void> _openFavouritePicker(WidgetTester t, Harness h) async {
+  await _openAyah(t, h);
+  // Centred first: at 3x text it would otherwise sit partly under the bottom bar.
+  await Scrollable.ensureVisible(t.element(find.text('إضافة إلى المفضلات')), alignment: 0.5);
+  await t.pumpAndSettle();
+  await t.tap(find.text('إضافة إلى المفضلات'));
+  await waitFor(t, find.text('خروج'));
+}
+
+Future<void> _openAyah(WidgetTester t, Harness h) async {
+  await h.open(t, 'ayah', arguments: globals.AyaSoraNumber(aya: '001', sora: '001'));
+  await waitFor(t, find.text('نص الآية'));
+}
+
 final List<_Screen> _screens = [
+  _Screen('Voice search', (t, h) async {
+    await h.open(t, 'voice');
+    await waitFor(t, find.text('اضغط وتحدث'));
+  }),
+  _Screen('Ayah', _openAyah),
+  _Screen('Favourite picker dialog', (t, h) async {
+    await _openFavouritePicker(t, h);
+  }),
+  _Screen('Replace favourite dialog', (t, h) async {
+    await _openFavouritePicker(t, h);
+    await _tapAndWait(t, 'البقرة(255) الله لا إله', 'استبدال');
+  }),
   _Screen('Settings', (t, h) async {
     await h.open(t, 'settings');
   }),
@@ -185,6 +272,8 @@ void main() {
           'broken': (_) => const _BrokenScreen(),
           'loading': (_) => const LoadingView(),
           'dialogHost': (_) => const _DialogHost(),
+          'voice': (_) => const VoiceSearch(),
+          'ayah': (_) => const SubPage(),
         });
         await tester.pumpWidget(h.app);
         await screen.reach(tester, h);
@@ -193,6 +282,7 @@ void main() {
         expect(tester.takeException(), isNull, reason: 'overflow or error on "${screen.name}"');
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        expect(_badTalkBackStops(tester), isEmpty, reason: 'TalkBack stops on "${screen.name}"');
         if (scale == 1.0) {
           await expectLater(tester, meetsGuideline(textContrastGuideline));
         }

@@ -160,40 +160,45 @@ class audioPlayerQuraat {
         : 0.0;
     return Padding(
       padding: const EdgeInsets.only(top: 16.0, left: 8, right: 8),
-      child: Semantics(
-        // The control's NAME; its value is the spoken time (below).
-        label: 'موضع التشغيل',
-        child: SliderTheme(
-          data: SliderThemeData(
-            activeTrackColor: AppColors.ink,
-            inactiveTrackColor: AppColors.ink.withValues(alpha: 0.3),
-            thumbColor: AppColors.ink,
-            overlayColor: AppColors.ink.withValues(alpha: 0.15),
-            trackHeight: 6,
-          ),
-          child: Slider(
-            value: value,
-            min: 0.0,
-            max: enabled ? maxSeconds : 1.0,
-            // Only shown (and spoken) while dragging.
-            label: _dragging ? spokenDuration(Duration(seconds: value.round())) : null,
-            semanticFormatterCallback: (v) =>
-                'الموضع ${spokenDuration(Duration(seconds: v.round()))} '
-                'من ${spokenDuration(_duration)}',
-            onChangeStart: enabled ? (_) => _dragging = true : null,
-            onChanged: enabled
-                ? (v) {
-                    _position = Duration(seconds: v.round());
-                    onStateChanged();
-                  }
-                : null,
-            onChangeEnd: enabled
-                ? (v) {
-                    _dragging = false;
-                    seek(Duration(seconds: v.round()));
-                    onStateChanged();
-                  }
-                : null,
+      // Merged, so TalkBack stops ONCE, on a control that has both a name and a
+      // value. Without this the name was a stop of its own that did nothing, and
+      // the slider after it had no name.
+      child: MergeSemantics(
+        child: Semantics(
+          // The control's NAME; its value is the spoken time (below).
+          label: 'موضع التشغيل',
+          child: SliderTheme(
+            data: SliderThemeData(
+              activeTrackColor: AppColors.ink,
+              inactiveTrackColor: AppColors.ink.withValues(alpha: 0.3),
+              thumbColor: AppColors.ink,
+              overlayColor: AppColors.ink.withValues(alpha: 0.15),
+              trackHeight: 6,
+            ),
+            child: Slider(
+              value: value,
+              min: 0.0,
+              max: enabled ? maxSeconds : 1.0,
+              // Only shown (and spoken) while dragging.
+              label: _dragging ? spokenDuration(Duration(seconds: value.round())) : null,
+              semanticFormatterCallback: (v) =>
+                  'الموضع ${spokenDuration(Duration(seconds: v.round()))} '
+                  'من ${spokenDuration(_duration)}',
+              onChangeStart: enabled ? (_) => _dragging = true : null,
+              onChanged: enabled
+                  ? (v) {
+                      _position = Duration(seconds: v.round());
+                      onStateChanged();
+                    }
+                  : null,
+              onChangeEnd: enabled
+                  ? (v) {
+                      _dragging = false;
+                      seek(Duration(seconds: v.round()));
+                      onStateChanged();
+                    }
+                  : null,
+            ),
           ),
         ),
       ),

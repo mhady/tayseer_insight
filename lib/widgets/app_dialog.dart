@@ -122,12 +122,18 @@ class _TextActionsDialogState extends State<_TextActionsDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              value.text,
-              style: const TextStyle(
-                color: AppColors.ink,
-                fontWeight: FontWeight.bold,
-                fontSize: 20,
+            // The message takes the reader's focus: right after the title is
+            // announced TalkBack reads the text itself instead of jumping to a
+            // button and skipping it.
+            Focus(
+              autofocus: true,
+              child: Text(
+                value.text,
+                style: const TextStyle(
+                  color: AppColors.ink,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 20,
+                ),
               ),
             ),
             if (_copied)
@@ -152,7 +158,6 @@ class _TextActionsDialogState extends State<_TextActionsDialog> {
           label: 'خروج',
           fontSize: 20,
           minHeight: 52,
-          autofocus: true,
           onPressed: () => Navigator.of(context).pop(),
         ),
       ],

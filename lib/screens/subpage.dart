@@ -416,10 +416,18 @@ class SubPageState extends State<SubPage> {
     if (existing != null) {
       final replace = await showDialog<bool>(
         context: context,
+        // A dismissible barrier is an invisible full-screen stop for TalkBack;
+        // "إلغاء" and the back button close the dialog.
+        barrierDismissible: false,
         builder: (context) => AppAlertDialog(
           title: 'استبدال المفضلة؟',
-          content: Text('سيتم استبدال: ${existing.label}',
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          // The message takes the reader's focus (see showTextActionsDialog);
+          // a focused button would make TalkBack skip it.
+          content: Focus(
+            autofocus: true,
+            child: Text('سيتم استبدال: ${existing.label}',
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          ),
           actions: [
             AppButton(
               label: 'استبدال',
@@ -431,7 +439,6 @@ class SubPageState extends State<SubPage> {
               label: 'إلغاء',
               fontSize: 20,
               minHeight: 52,
-              autofocus: true,
               onPressed: () => Navigator.of(context).pop(false),
             ),
           ],
@@ -454,7 +461,6 @@ class SubPageState extends State<SubPage> {
     await showAppDialog<void>(
       context,
       title: 'من فضلك اختر المفضلة',
-      barrierDismissible: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -466,7 +472,6 @@ class SubPageState extends State<SubPage> {
                 expand: true,
                 fontSize: 18,
                 minHeight: 56,
-                autofocus: slot == 0,
                 onPressed: () => _saveFavorite(slot, existing: entries[slot]),
               ),
             ),

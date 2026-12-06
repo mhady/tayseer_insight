@@ -77,7 +77,10 @@ class FarshiatFilterState extends State<FarshiatFilter> {
             shape: BoxShape.rectangle,
             // border:Border.all( width: 8.0, color: Colors.white),
             borderRadius: BorderRadius.circular(1)),
-        child: DropdownButton<String>(
+        child: MergeSemantics(
+            child: Semantics(
+          label: 'نوع التصفية',
+          child: DropdownButton<String>(
           value: dropdownValue,
           icon: Icon(Icons.arrow_downward),
           iconSize: 24,
@@ -114,7 +117,8 @@ class FarshiatFilterState extends State<FarshiatFilter> {
               ),
             );
           }).toList(),
-        ));
+        ),
+        )));
   }
 
   Widget _firstRawyFilter(BuildContext context) {
@@ -131,6 +135,9 @@ class FarshiatFilterState extends State<FarshiatFilter> {
               shape: BoxShape.rectangle,
               // border:Border.all( width: 8.0, color: Colors.white),
               borderRadius: BorderRadius.circular(1)),
+          child: MergeSemantics(
+            child: Semantics(
+          label: 'الراوي الأول',
           child: DropdownButton<String>(
             value: dropdpwnRowahFirstValue,
             icon: Icon(Icons.arrow_downward),
@@ -167,7 +174,8 @@ class FarshiatFilterState extends State<FarshiatFilter> {
                 ),
               );
             }).toList(),
-          )),
+          ),
+        ))),
     );
   }
 
@@ -185,7 +193,10 @@ class FarshiatFilterState extends State<FarshiatFilter> {
                 shape: BoxShape.rectangle,
                 // border:Border.all( width: 8.0, color: Colors.white),
                 borderRadius: BorderRadius.circular(1)),
-            child: DropdownButton<String>(
+            child: MergeSemantics(
+            child: Semantics(
+          label: 'الراوي الثاني',
+          child: DropdownButton<String>(
               value: dropdpwnRowahSecondValue,
               icon: Icon(Icons.arrow_downward),
               iconSize: 24,
@@ -221,7 +232,8 @@ class FarshiatFilterState extends State<FarshiatFilter> {
                   ),
                 );
               }).toList(),
-            )));
+            ),
+        ))));
   }
 
   Widget _textFilter(BuildContext context) {
@@ -238,7 +250,13 @@ class FarshiatFilterState extends State<FarshiatFilter> {
                 shape: BoxShape.rectangle,
                 // border:Border.all( width: 8.0, color: Colors.white),
                 borderRadius: BorderRadius.circular(1)),
-            child: TextField()));
+            child: TextField(
+              style: TextStyle(color: Colors.brown[100], fontSize: 25),
+              decoration: InputDecoration(
+                labelText: 'الكلمة الفرشية',
+                labelStyle: TextStyle(color: Colors.brown[100]),
+              ),
+            )));
   }
 
   Widget _filteredList(BuildContext context) {
@@ -247,18 +265,17 @@ class FarshiatFilterState extends State<FarshiatFilter> {
       physics: BouncingScrollPhysics(),
       padding: EdgeInsets.all(0),
       itemBuilder: (BuildContext context, int index) {
-        return GestureDetector(
-          onTap: () {},
-          child: new Card(
-            color: Color(0xff22160B),
-            child: new Text(
-              "اختبار  " + index.toString(),
-              style: TextStyle(
-                  color: Colors.brown[100],
-                  fontSize: 25,
-                  fontWeight: FontWeight.bold),
-              textAlign: TextAlign.right,
-            ),
+        // Plain text rows: they have no action yet, so no tap target (an
+        // empty one was a TalkBack stop with no name).
+        return Card(
+          color: Color(0xff22160B),
+          child: Text(
+            "اختبار  " + index.toString(),
+            style: TextStyle(
+                color: Colors.brown[100],
+                fontSize: 25,
+                fontWeight: FontWeight.bold),
+            textAlign: TextAlign.right,
           ),
         );
       },
