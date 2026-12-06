@@ -157,20 +157,29 @@ class SpeechToTextVoiceInput implements VoiceInput {
 
   /// The device's Arabic recogniser (ar-SA, ar-EG...), preferring the one that
   /// matches the phone's own language when that is Arabic.
+  ///
+  /// The plugin's `locales()` NEVER ANSWERS on Android 13+ phones that have no
+  /// on-device recogniser (it has no "else" branch), which used to freeze the
+  /// button forever with no message. So it only gets a few seconds.
   Future<String> _arabicLocale() async {
     try {
-      final locales = await _speech.locales();
-      final arabic = locales
-          .where((l) => l.localeId.toLowerCase().startsWith('ar'))
-          .toList();
-      if (arabic.isEmpty) return _defaultArabic;
-      final system = await _speech.systemLocale();
-      final sys = system?.localeId;
-      if (sys != null && arabic.any((l) => l.localeId == sys)) return sys;
-      return arabic.first.localeId;
-    } catch (_) {
+      return await _findArabicLocale().timeout(const Duration(seconds: 3));
+    } catch (e) {
+      log('locales unavailable ($e): using $_defaultArabic');
       return _defaultArabic;
     }
+  }
+
+  Future<String> _findArabicLocale() async {
+    final locales = await _speech.locales();
+    final arabic = locales
+        .where((l) => l.localeId.toLowerCase().startsWith('ar'))
+        .toList();
+    if (arabic.isEmpty) return _defaultArabic;
+    final system = await _speech.systemLocale();
+    final sys = system?.localeId;
+    if (sys != null && arabic.any((l) => l.localeId == sys)) return sys;
+    return arabic.first.localeId;
   }
 
   @override

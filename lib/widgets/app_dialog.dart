@@ -84,6 +84,87 @@ Future<void> showTextActionsDialog(
   );
 }
 
+/// Splits [text] into pieces a screen reader can take in one go: paragraphs
+/// first, then sentences / quoted i'rab entries («...»), then words, each piece
+/// at most [max] characters. Nothing is lost: the pieces read in order give the
+/// whole text.
+List<String> readingChunks(String text, {int max = 300}) {
+  final chunks = <String>[];
+  final paragraphs = text
+      .split(RegExp(r'[\r\n]+'))
+      .map((p) => p.trim())
+      .where((p) => p.isNotEmpty);
+  for (final paragraph in paragraphs) {
+    final pieces = paragraph
+        .split(RegExp(r'(?<=[.!؟?:؛])\s+|\s+(?=«)'))
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty);
+    var current = '';
+    void flush() {
+      if (current.isNotEmpty) chunks.add(current);
+      current = '';
+    }
+
+    for (final piece in pieces) {
+      if (piece.length > max) {
+        // One sentence longer than the limit: wrap it at spaces.
+        flush();
+        for (final word in piece.split(RegExp(r'\s+'))) {
+          if (current.isNotEmpty && current.length + 1 + word.length > max) flush();
+          current = current.isEmpty ? word : '$current $word';
+        }
+        flush();
+      } else if (current.isNotEmpty && current.length + 1 + piece.length > max) {
+        flush();
+        current = piece;
+      } else {
+        current = current.isEmpty ? piece : '$current $piece';
+      }
+    }
+    flush();
+  }
+  return chunks;
+}
+
+/// Long text as a column of short pieces, one screen-reader stop each. One big
+/// block of a few thousand characters (an i'rab, the shawahed) was read with
+/// gaps by TalkBack, and could not be navigated at all. The first piece takes
+/// the reader's focus, so the text is read right after the dialog's title
+/// instead of focus jumping to a button.
+class ReadableText extends StatelessWidget {
+  const ReadableText(this.text, {super.key, this.fontSize = 20});
+
+  final String text;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final chunks = readingChunks(text);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < chunks.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: i == 0
+                ? Focus(autofocus: true, child: _chunk(chunks[i]))
+                : _chunk(chunks[i]),
+          ),
+      ],
+    );
+  }
+
+  Widget _chunk(String s) => Text(
+        s,
+        style: TextStyle(
+          color: AppColors.ink,
+          fontWeight: FontWeight.bold,
+          fontSize: fontSize,
+        ),
+      );
+}
+
 class _TextActionsDialog extends StatefulWidget {
   const _TextActionsDialog({required this.title, required this.source});
   final String title;
@@ -122,20 +203,7 @@ class _TextActionsDialogState extends State<_TextActionsDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // The message takes the reader's focus: right after the title is
-            // announced TalkBack reads the text itself instead of jumping to a
-            // button and skipping it.
-            Focus(
-              autofocus: true,
-              child: Text(
-                value.text,
-                style: const TextStyle(
-                  color: AppColors.ink,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 20,
-                ),
-              ),
-            ),
+            ReadableText(value.text),
             if (_copied)
               Padding(
                 padding: const EdgeInsets.only(top: 12),

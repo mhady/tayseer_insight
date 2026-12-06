@@ -120,6 +120,8 @@ class VoiceSearchBodyState extends State<VoiceSearchBody> {
     final voice = _voice ??= voiceInputFactory();
     if (!_voiceReady) {
       _problemShown = false;
+      // Something is heard at once, even if the phone is slow to answer.
+      _setStatus('جارٍ تجهيز الميكروفون…');
       _voiceReady = await voice.initialize(
         onProblem: _onProblem,
         onListening: (on) {
