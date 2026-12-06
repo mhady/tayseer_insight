@@ -79,7 +79,8 @@ flutter:
     - assets/audio/001.mp3
     - assets/data/rowah_list.json
     - assets/data/sura_data.json
-    - assets/data/switch_n.json 
+    - assets/data/switch_n.json
+    - assets/data/tashaboh.json
     - assets/data/tafseerat.json
     - assets/data/osool.json
     - assets/data/zyadat.json

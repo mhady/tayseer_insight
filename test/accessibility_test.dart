@@ -15,6 +15,7 @@ import 'package:tayseer_insight/screens/subpage.dart';
 import 'package:tayseer_insight/screens/sura_subpage.dart';
 import 'package:tayseer_insight/screens/tafseer_settings.dart';
 import 'package:tayseer_insight/screens/taqdemat.dart';
+import 'package:tayseer_insight/screens/tashabohat.dart';
 import 'package:tayseer_insight/screens/voice_search.dart';
 import 'package:tayseer_insight/services/remote_json.dart';
 import 'package:tayseer_insight/widgets/app_dialog.dart';
@@ -117,12 +118,27 @@ Future<void> _openAyah(WidgetTester t, Harness h) async {
   await waitFor(t, find.text('نص الآية'));
 }
 
+/// 31:4 (لقمان) is in a tashabohat group, so its screen has the "المتشابهات"
+/// button. Short numbers keep the title bar to the same length as the other
+/// ayah case: a subtitle with 3-digit numbers ("الآية 116 من 135") wraps at 3x
+/// text and overflows the title bar by 2px on every ayah screen, button or not.
+Future<void> _openTashabohatAyah(WidgetTester t, Harness h) async {
+  await h.open(t, 'ayah', arguments: globals.AyaSoraNumber(aya: '004', sora: '031'));
+  await waitFor(t, find.textContaining('المتشابهات ('));
+}
+
 final List<_Screen> _screens = [
   _Screen('Voice search', (t, h) async {
     await h.open(t, 'voice');
     await waitFor(t, find.text('اضغط وتحدث'));
   }),
   _Screen('Ayah', _openAyah),
+  _Screen('Ayah with tashabohat button', _openTashabohatAyah),
+  _Screen('Tashabohat', (t, h) async {
+    await h.open(t, 'tashabohat',
+        arguments: const TashabohatArgs(sura: 23, aya: 32));
+    await waitFor(t, find.text('مالكم من إله غيره'));
+  }),
   _Screen('Favourite picker dialog', (t, h) async {
     await _openFavouritePicker(t, h);
   }),
@@ -274,6 +290,7 @@ void main() {
           'dialogHost': (_) => const _DialogHost(),
           'voice': (_) => const VoiceSearch(),
           'ayah': (_) => const SubPage(),
+          'tashabohat': (_) => const Tashabohat(),
         });
         await tester.pumpWidget(h.app);
         await screen.reach(tester, h);

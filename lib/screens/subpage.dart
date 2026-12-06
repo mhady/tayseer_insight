@@ -9,7 +9,9 @@ import 'package:tayseer_insight/globals.dart';
 import 'package:tayseer_insight/services/audio_url.dart';
 import 'package:tayseer_insight/services/favorites_store.dart';
 import 'package:tayseer_insight/services/local_audio.dart';
+import 'package:tayseer_insight/screens/tashabohat.dart';
 import 'package:tayseer_insight/services/readers_store.dart';
+import 'package:tayseer_insight/services/tashaboh_store.dart';
 import 'package:tayseer_insight/utils/announcer.dart';
 import 'package:tayseer_insight/utils/aya_utils.dart';
 import 'package:tayseer_insight/utils/log.dart';
@@ -48,6 +50,16 @@ class SubPageState extends State<SubPage> {
   bool _introKExists = false;
   bool _gamaaExists = false;
   bool _shwahedExists = false;
+
+  /// How many ayat share wording with the current one (0 = none, no button).
+  int _tashabohCount = 0;
+
+  /// The "متشابهات" switch in the shawahed settings (type `ershadat`) also
+  /// controls this button. On unless the user switched it off.
+  bool get _tashabohEnabled => !globals.myshawahed
+      .any((s) => s['type'] == 'ershadat' && s['selected'] != 'true');
+
+  bool get _showTashabohat => _tashabohCount > 0 && _tashabohEnabled;
 
   bool data_ready = false;
   bool _loadFailed = false;
@@ -234,6 +246,7 @@ class SubPageState extends State<SubPage> {
       _loadTafseerData(),
       checkOsool(),
       _checkShwahed(),
+      _checkTashaboh(),
     ]);
     await setPlayUrl();
     if (!mounted) return;
@@ -335,6 +348,14 @@ class SubPageState extends State<SubPage> {
     shwahedValue.text = buffer.toString();
   }
 
+  /// Looks the current ayah up in the tashabohat list (the downloaded copy when
+  /// there is one, else the bundled one). Never throws.
+  Future<void> _checkTashaboh() async {
+    final index = await TashabohStore.index();
+    if (!mounted) return;
+    _tashabohCount = index.countFor(currrentSora, currrentAya);
+  }
+
   /// Which optional buttons exist for the current ayah.
   Future<void> checkOsool() async {
     _myOsool ??= await _loadList('assets/data/intro_soghra.json');
@@ -371,6 +392,7 @@ class SubPageState extends State<SubPage> {
     if (continuosReading) return;
     final extras = <String>[
       if (_shwahedExists) 'الشواهد',
+      if (_showTashabohat) 'المتشابهات',
       if (_introExists) 'تقدمة صغرى',
       if (_introKExists) 'تقدمة كبرى',
       if (_tayseerExist) 'التيسير المعلم',
@@ -608,6 +630,20 @@ class SubPageState extends State<SubPage> {
                       onPressed: () => showTextActionsDialog(context,
                           title: 'الشواهد', source: shwahedValue),
                     ),
+                  if (_showTashabohat)
+                    AppButton(
+                      label: 'المتشابهات ($_tashabohCount)',
+                      semanticLabel: 'المتشابهات، $_tashabohCount مواضع',
+                      onPressed: () {
+                        stop();
+                        Navigator.pushNamed(
+                          context,
+                          'tashabohat',
+                          arguments: TashabohatArgs(
+                              sura: currrentSora, aya: currrentAya),
+                        );
+                      },
+                    ),
                   AppButton(
                     label: 'نص الآية',
                     onPressed: () => showTextActionsDialog(context,
@@ -665,7 +701,8 @@ class SubPageState extends State<SubPage> {
               text: 'الإعدادات',
               onPressed: () {
                 stop();
-                Navigator.pushNamed(context, 'settings');
+                // The shawahed switches may have changed: redraw the optional buttons.
+                Navigator.pushNamed(context, 'settings').then((_) => _refresh());
               },
             ),
             TyseerButton(

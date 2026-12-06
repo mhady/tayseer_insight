@@ -8,7 +8,9 @@ import 'package:tayseer_insight/app/theme.dart';
 import 'package:tayseer_insight/screens/home.dart';
 import 'package:tayseer_insight/screens/settings.dart';
 import 'package:tayseer_insight/services/readers_store.dart';
+import 'package:tayseer_insight/services/tashaboh_store.dart';
 import './screens/subpage.dart';
+import './screens/tashabohat.dart';
 import './screens/favorites.dart';
 import './screens/qare2Settings.dart';
 import 'screens/tafseer_settings.dart';
@@ -36,6 +38,9 @@ Future<void> main() async {
   // Refresh the readers list from the server in the background; the screens
   // use the bundled / previously downloaded copy until it arrives.
   unawaited(ReadersStore.refresh());
+  // Same for the tashabohat list: the bundled copy is used until a newer one
+  // is downloaded (or for good, when offline).
+  unawaited(TashabohStore.refresh());
   runApp(const TayseerApp());
 }
 
@@ -62,6 +67,7 @@ class TayseerApp extends StatelessWidget {
         'Home': (context) => Home(),
         'settings': (context) => Settings(),
         'subPage': (context) => SubPage(),
+        'tashabohat': (context) => const Tashabohat(),
         'favorites': (context) => Favorites(),
         'qare2Settings': (context) => Qare2Settings(),
         'tafseerSettings': (context) => TafseerSettings(),
