@@ -9,6 +9,7 @@ import 'package:tayseer_insight/globals.dart';
 import 'package:tayseer_insight/services/audio_url.dart';
 import 'package:tayseer_insight/services/favorites_store.dart';
 import 'package:tayseer_insight/services/local_audio.dart';
+import 'package:tayseer_insight/services/readers_store.dart';
 import 'package:tayseer_insight/utils/announcer.dart';
 import 'package:tayseer_insight/utils/aya_utils.dart';
 import 'package:tayseer_insight/utils/log.dart';
@@ -383,7 +384,7 @@ class SubPageState extends State<SubPage> {
   Future<void> setPlayUrl() async {
     if (currrentSora == 0 || currrentAya == 0) return;
     audioPlayerQ.setIsLocal(false);
-    _readers ??= await _loadList('assets/data/switch_n.json');
+    _readers = await ReadersStore.load();
     var path = resolveAudioUrl(
       readers: _readers!,
       folder: globals.qre2Folder,

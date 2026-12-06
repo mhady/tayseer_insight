@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:just_audio_background/just_audio_background.dart';
@@ -5,6 +7,7 @@ import 'package:tayseer_insight/utils/log.dart';
 import 'package:tayseer_insight/app/theme.dart';
 import 'package:tayseer_insight/screens/home.dart';
 import 'package:tayseer_insight/screens/settings.dart';
+import 'package:tayseer_insight/services/readers_store.dart';
 import './screens/subpage.dart';
 import './screens/favorites.dart';
 import './screens/qare2Settings.dart';
@@ -30,6 +33,9 @@ Future<void> main() async {
   } catch (e) {
     log('background audio init failed: $e');
   }
+  // Refresh the readers list from the server in the background; the screens
+  // use the bundled / previously downloaded copy until it arrives.
+  unawaited(ReadersStore.refresh());
   runApp(const TayseerApp());
 }
 

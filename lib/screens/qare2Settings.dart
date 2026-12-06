@@ -5,9 +5,8 @@ import 'package:tayseer_insight/app/theme.dart';
 import 'package:tayseer_insight/services/local_audio.dart';
 import 'package:tayseer_insight/utils/announcer.dart';
 import 'package:tayseer_insight/services/settings_store.dart';
+import 'package:tayseer_insight/services/readers_store.dart';
 
-import 'dart:convert';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:tayseer_insight/globals.dart' as globals;
 import 'package:tayseer_insight/widgets/loading_view.dart';
 // import 'package:simple_permissions/simple_permissions.dart';
@@ -38,8 +37,7 @@ class Qare2SettingsState extends State<Qare2Settings> {
   }
 
   Future<void> _loadLocalJsonData() async {
-    final json = await rootBundle.loadString("assets/data/switch_n.json");
-    final readers = List<Map>.from(jsonDecode(json) as List);
+    final readers = await ReadersStore.load();
     if (!mounted) return;
     setState(() => _myQare2 = readers);
 
