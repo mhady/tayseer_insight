@@ -1,3 +1,4 @@
+import 'support/sura_names.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -198,12 +199,12 @@ void main() {
       await tester.pumpWidget(h.app);
       await h.open(tester, 'suras', arguments: RequiredSura(id: 1));
       // Real asset I/O: give it time, then settle.
-      for (var i = 0; i < 40 && find.text('البقرة').evaluate().isEmpty; i++) {
+      for (var i = 0; i < 40 && find.text(baqara).evaluate().isEmpty; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
         await tester.pump();
       }
       await tester.pumpAndSettle();
-      await tester.tap(find.text('البقرة'));
+      await tester.tap(find.text(baqara));
       await tester.pumpAndSettle();
       return h;
     }

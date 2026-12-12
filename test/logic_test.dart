@@ -49,6 +49,15 @@ void main() {
     });
   });
 
+  test('readerHasAya: up to and including the last recorded ayah', () {
+    final juz = {'tosura': '002', 'toaya': '141'};
+    expect(readerHasAya(juz, 1, 7), isTrue);
+    expect(readerHasAya(juz, 2, 141), isTrue);
+    expect(readerHasAya(juz, 2, 142), isFalse);
+    expect(readerHasAya(juz, 3, 1), isFalse);
+    expect(readerHasAya({'tosura': '114', 'toaya': '006'}, 114, 6), isTrue);
+  });
+
   group('resolveAudioUrl', () {
     final readers = <Map>[
       {

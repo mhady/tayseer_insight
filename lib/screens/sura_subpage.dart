@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:tayseer_insight/app/theme.dart';
 import 'package:tayseer_insight/globals.dart';
+import 'package:tayseer_insight/services/voweled_quran.dart';
 import 'package:tayseer_insight/utils/aya_utils.dart';
 import 'package:tayseer_insight/utils/log.dart';
 import 'package:tayseer_insight/utils/nav.dart';
@@ -29,6 +30,7 @@ class SuraPageState extends State<SuraPage> {
   List<Map>? _mySura;
   List<Map>? _suraData;
   List<dynamic>? title;
+  VoweledQuran _voweled = VoweledQuran.empty;
   int gridLength = 0;
   bool _failed = false;
 
@@ -43,10 +45,12 @@ class SuraPageState extends State<SuraPage> {
       final id = (ModalRoute.of(context)!.settings.arguments as RequiredSura).id!;
       final jsonSura = await rootBundle.loadString('assets/data/sura_jsons/$id.json');
       final jsonData = await rootBundle.loadString('assets/data/sura_data.json');
+      final voweled = await VoweledQuran.load();
       final list = List<Map>.from(jsonDecode(jsonSura) as List);
       final data = List<Map>.from(jsonDecode(jsonData) as List);
       if (!mounted) return;
       setState(() {
+        _voweled = voweled;
         _mySura = list;
         _suraData = data;
         title = list.map((t) => t['page_title']).toList();
@@ -59,6 +63,16 @@ class SuraPageState extends State<SuraPage> {
       if (mounted) setState(() => _failed = true);
     }
   }
+
+  /// The voweled name of the sura whose id is e.g. "002".
+  String _suraName(Map sura) =>
+      _voweled.suraName(int.tryParse('${sura['sura_id']}') ?? 0) ??
+      '${sura['sura_name']}';
+
+  /// "الفاتحة الى الأنفال" with vowels, from the first and last sura of the group.
+  String _pageTitle(List<Map> suras) => suras.length < 2
+      ? '${title![0]}'
+      : '${_suraName(suras.first)} الى ${_suraName(suras.last)}';
 
   /// Number of ayat in the sura whose id is e.g. "002".
   int? _ayatOf(String suraId) {
@@ -97,8 +111,8 @@ class SuraPageState extends State<SuraPage> {
       );
     }
     if (title == null || _mySura == null) return const LoadingView();
-    final pageTitle = '${title![0]}';
     final suras = _mySura!;
+    final pageTitle = _pageTitle(suras);
     final scale = AppTheme.textScale(context);
 
     return AppScaffold(
@@ -122,7 +136,7 @@ class SuraPageState extends State<SuraPage> {
               onPressed: () => _askForAya('${suras[index]['sura_id']}'),
               style: AppTheme.buttonStyle(minHeight: 70),
               child: Text(
-                '${suras[index]['sura_name']}',
+                _suraName(suras[index]),
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 27.0),
               ),

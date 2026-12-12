@@ -5,6 +5,7 @@ import 'package:tayseer_insight/app/theme.dart';
 import 'package:tayseer_insight/screens/voice_search.dart';
 import 'package:tayseer_insight/services/connectivity.dart';
 import 'package:tayseer_insight/services/settings_store.dart';
+import 'package:tayseer_insight/services/voweled_quran.dart';
 import 'package:tayseer_insight/widgets/loading_view.dart';
 import 'package:tayseer_insight/widgets/TyseerButton.dart';
 import 'package:tayseer_insight/widgets/app_button.dart';
@@ -28,20 +29,22 @@ FocusScope.of(context).requestFocus(focusNode);
 focusNode.requestFocus();
 */
 
-/// The twelve groups of suras shown on the home screen: id, first sura, last sura.
-const List<(int, String, String)> _suraGroups = [
-  (1, 'الفاتحة', 'الأنفال'),
-  (2, 'التوبة', 'النحل'),
-  (3, 'الإسراء', 'النور'),
-  (4, 'الفرقان', 'السجدة'),
-  (5, 'الأحزاب', 'غافر'),
-  (6, 'فصلت', 'الفتح'),
-  (7, 'الحجرات', 'الحديد'),
-  (8, 'المجادلة', 'التحريم'),
-  (9, 'الملك', 'النبأ'),
-  (10, 'النازعات', 'البلد'),
-  (11, 'الشمس', 'التكاثر'),
-  (12, 'العصر', 'الناس'),
+/// The twelve groups of suras shown on the home screen: id, first sura, last
+/// sura (plain names, used when the voweled names are unavailable) and the
+/// numbers of those two suras.
+const List<(int, String, String, int, int)> _suraGroups = [
+  (1, 'الفاتحة', 'الأنفال', 1, 8),
+  (2, 'التوبة', 'النحل', 9, 16),
+  (3, 'الإسراء', 'النور', 17, 24),
+  (4, 'الفرقان', 'السجدة', 25, 32),
+  (5, 'الأحزاب', 'غافر', 33, 40),
+  (6, 'فصلت', 'الفتح', 41, 48),
+  (7, 'الحجرات', 'الحديد', 49, 57),
+  (8, 'المجادلة', 'التحريم', 58, 66),
+  (9, 'الملك', 'النبأ', 67, 78),
+  (10, 'النازعات', 'البلد', 79, 90),
+  (11, 'الشمس', 'التكاثر', 91, 102),
+  (12, 'العصر', 'الناس', 103, 114),
 ];
 
 class HomeState extends State<Home> {
@@ -52,6 +55,9 @@ class HomeState extends State<Home> {
   /// sura index): the groups of suras.
   bool _online = false;
   bool _showIndex = false;
+
+  /// Sura names with vowels: a screen reader pronounces plain Arabic by guessing.
+  VoweledQuran _voweled = VoweledQuran.empty;
 
   @override
   void initState() {
@@ -67,6 +73,7 @@ class HomeState extends State<Home> {
       final online = Connectivity.isOnline();
       await SettingsStore.load();
       await globals.LoadData().getAyaTextList();
+      _voweled = await VoweledQuran.load();
       final isOnline = await online;
       if (!mounted) return;
       setState(() {
@@ -170,7 +177,9 @@ class HomeState extends State<Home> {
                         delegate: SliverChildBuilderDelegate(
                           childCount: _suraGroups.length,
                           (context, index) {
-                            final (id, from, to) = _suraGroups[index];
+                            final (id, plainFrom, plainTo, fromOrder, toOrder) = _suraGroups[index];
+                            final from = _voweled.suraName(fromOrder) ?? plainFrom;
+                            final to = _voweled.suraName(toOrder) ?? plainTo;
                             return ElevatedButton(
                               autofocus: index == 0,
                               onPressed: () => suraSubpage(id),
@@ -214,6 +223,16 @@ class HomeState extends State<Home> {
             buttonHeight: 70,
             text: 'الخدمات',
             onPressed: () => Navigator.pushNamed(context, 'extraspage'),
+          ),
+          TyseerButton(
+            buttonHeight: 70,
+            text: 'التقدمات',
+            onPressed: () => Navigator.pushNamed(context, 'taqdemat'),
+          ),
+          TyseerButton(
+            buttonHeight: 70,
+            text: 'الفرشيات',
+            onPressed: () => Navigator.pushNamed(context, 'farshiat'),
           ),
         ],
       ),

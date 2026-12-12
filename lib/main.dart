@@ -9,6 +9,7 @@ import 'package:tayseer_insight/screens/home.dart';
 import 'package:tayseer_insight/screens/settings.dart';
 import 'package:tayseer_insight/services/readers_store.dart';
 import 'package:tayseer_insight/services/tashaboh_store.dart';
+import 'package:tayseer_insight/services/taqdemat_store.dart';
 import './screens/subpage.dart';
 import './screens/tashabohat.dart';
 import './screens/favorites.dart';
@@ -17,10 +18,10 @@ import 'screens/tafseer_settings.dart';
 import './screens/extraspage.dart';
 import './screens/taqdemat.dart';
 import './screens/sura_subpage.dart';
-import './screens/farshiat_filter.dart';
 import './screens/shwahedSettings.dart';
 import './screens/khatamat.dart';
 import './screens/voice_search.dart';
+import './screens/farshiat.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,6 +42,7 @@ Future<void> main() async {
   // Same for the tashabohat list: the bundled copy is used until a newer one
   // is downloaded (or for good, when offline).
   unawaited(TashabohStore.refresh());
+  unawaited(TaqdematStore.refresh());
   runApp(const TayseerApp());
 }
 
@@ -72,12 +74,13 @@ class TayseerApp extends StatelessWidget {
         'qare2Settings': (context) => Qare2Settings(),
         'tafseerSettings': (context) => TafseerSettings(),
         'extraspage': (context) => Extras(),
-        'taqdemat': (context) => Taqdemat(),
+        'taqdemat': (context) => const Taqdemat(),
         'suraSubpage': (context) => SuraPage(),
-        'frashiatFilter': (context) => FarshiatFilter(),
         'shwahedSettings': (context) => ShwahedSettings(),
         'Khatamat': (context) => Khatamat(),
         'voiceSearch': (context) => const VoiceSearch(),
+        'farshiat': (context) => const FarshiatSearch(),
+        'farshiatDetails': (context) => const FarshiatDetails(),
       },
     );
   }

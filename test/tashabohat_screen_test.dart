@@ -136,6 +136,34 @@ void main() {
       expect(find.text('المتشابهات (3)'), findsOneWidget);
     });
 
+    testWidgets('is announced when the ayah is first opened, after the screen name',
+        (tester) async {
+      await openAyah(tester, '031', '004', ershadat: 'true');
+      tester.takeAnnouncements();
+      await tester.pump(const Duration(seconds: 2));
+      final said = tester.takeAnnouncements().map((a) => a.message).toList();
+      expect(said, hasLength(1));
+      expect(said.single, startsWith('متاح لهذه الآية:'));
+      expect(said.single, contains('المتشابهات، 3 مواضع'));
+    });
+
+    testWidgets('only readers who recorded the ayah are offered', (tester) async {
+      Future<void> choose() async {
+        await tester.ensureVisible(find.text('تغيير القارئ لهذه الآية'));
+        await tester.pump();
+        await tester.tap(find.text('تغيير القارئ لهذه الآية'));
+        await waitFor(tester, find.text('اختر القارئ لهذه الآية فقط'));
+      }
+
+      // Luqman 4: past the first juz, before the end of al-Anbiya's reader.
+      await openAyah(tester, '031', '004', ershadat: 'true');
+      await choose();
+      expect(find.textContaining('أحمد طلبة - رواية حفص'), findsOneWidget);
+      expect(find.textContaining('الجزء الأول'), findsNothing);
+      expect(find.textContaining('أحمد سمير'), findsNothing); // stops at 21:112
+      expect(find.textContaining('إبراهيم المغربي'), findsNothing); // stops at 23:118
+    });
+
     testWidgets('is hidden when the switch is off', (tester) async {
       await openAyah(tester, '031', '004', ershadat: 'false');
       expect(find.textContaining('المتشابهات'), findsNothing);

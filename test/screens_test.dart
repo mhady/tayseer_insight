@@ -15,6 +15,7 @@ import 'package:tayseer_insight/screens/qare2Settings.dart';
 import 'package:tayseer_insight/screens/shwahedSettings.dart';
 import 'package:tayseer_insight/screens/tafseer_settings.dart';
 import 'package:tayseer_insight/services/remote_json.dart';
+import 'package:tayseer_insight/services/voweled_quran.dart';
 
 import 'fakes/fake_audio_engine.dart';
 import 'support/harness.dart';
@@ -30,6 +31,13 @@ void main() {
     httpClientFactory = () => fakeServer();
   });
   tearDown(() => httpClientFactory = http.Client.new);
+
+  /// What the server calls the first recording of 'quotes.quraat.info', as the
+  /// screens must show and read it: with vowels.
+  Future<String> voweledQuote() async {
+    final ayah = (await VoweledQuran.load()).ayaText(2, 7)!.split(' ');
+    return '${ayah.take(6).join(' ')}...';
+  }
 
   group('Khadamat (الخدمات)', () {
     Future<Harness> open(WidgetTester tester, {Object? arguments}) async {
@@ -55,6 +63,21 @@ void main() {
           'https://drive.google.com/uc?export=mp3&id=id2');
       expect(engine.loads.single.title, 'تقدمة البقرة');
       expect(engine.loads.single.subtitle, 'التقدمات الصغرى');
+    });
+
+    testWidgets('recordings named by their first ayah are shown and read with vowels',
+        (tester) async {
+      await open(tester);
+      await tester.tap(find.text('أوائل الآيات'));
+      final quote = await voweledQuote();
+      await waitFor(tester, find.text(quote));
+      expect(find.text('ختم الله على قلوبهم وعلى سمعهم...'), findsNothing);
+      // A title that is not a quote stays as it is.
+      expect(find.text('الجزء الأول'), findsOneWidget);
+
+      await tester.tap(find.text(quote));
+      await waitFor(tester, find.text('إيقاف مؤقت'));
+      expect(engine.loads.single.title, quote);
     });
 
     testWidgets('Next/Previous move through the recordings and announce at the ends',
@@ -162,6 +185,20 @@ void main() {
       await tester.tap(find.text('السابق'));
       await waitFor(tester, find.text('القارئ: أحمد'));
       expect(engine.loads.last.source, endsWith('k1a'));
+    });
+
+    testWidgets('recordings named by their first ayah are shown and read with vowels',
+        (tester) async {
+      await open(tester);
+      await tester.tap(find.text('ختمة بأوائل الآيات'));
+      final quote = await voweledQuote();
+      await waitFor(tester, find.text(quote));
+      expect(find.text('ختم الله على قلوبهم وعلى سمعهم...'), findsNothing);
+      expect(find.text('الجزء الأول'), findsOneWidget);
+
+      await tester.tap(find.text(quote));
+      await waitFor(tester, find.text('إيقاف مؤقت'));
+      expect(engine.loads.single.title, quote);
     });
 
     testWidgets('a khatma without reader data shows plain titles', (tester) async {

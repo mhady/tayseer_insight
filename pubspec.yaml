@@ -15,7 +15,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # In iOS, build-name is used as CFBundleShortVersionString while build-number used as CFBundleVersion.
 # Read more about iOS versioning at
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
-version: 1.0.8+14
+version: 1.0.9+15
 
 environment:
   sdk: ">=3.12.0 <4.0.0"
@@ -48,6 +48,8 @@ dependencies:
   audio_session: ^0.2.4
   audio_service: ^0.18.19
   speech_to_text: ^7.5.0
+  sqflite: ^2.4.6
+  path: ^1.9.1
   
 dev_dependencies:
   flutter_test:
@@ -59,6 +61,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  sqflite_common_ffi: ^2.4.7
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -82,12 +85,14 @@ flutter:
     - assets/data/switch_n.json
     - assets/data/tashaboh.json
     - assets/data/quran_voweled.json
+    - assets/data/farshiat.db
     - assets/data/tafseerat.json
     - assets/data/osool.json
     - assets/data/zyadat.json
     - assets/data/intro.json
     - assets/data/intro_soghra.json
     - assets/data/intro_kobra.json
+    - assets/data/taqdemat.json
     - assets/data/eltayseer_elmo3alem.json
     - assets/data/elgam3.json
     - assets/data/tafseer_json/1.json

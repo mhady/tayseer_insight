@@ -1,3 +1,4 @@
+import 'support/sura_names.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,11 +29,11 @@ void main() {
     expect(find.text('اضغط وتحدث'), findsOneWidget);
     expect(find.text('فهرس السور'), findsOneWidget);
     expect(find.text('المفضلات'), findsOneWidget); // bottom bar is still there
-    expect(find.textContaining('الفاتحة\nالى'), findsNothing);
+    expect(find.textContaining('$fatiha\nالى'), findsNothing);
 
     await tester.tap(find.text('فهرس السور'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('الفاتحة\nالى'), findsOneWidget);
+    expect(find.textContaining('$fatiha\nالى'), findsOneWidget);
     expect(find.text('اضغط وتحدث'), findsNothing);
 
     // The voice button on the index goes back to voice search.

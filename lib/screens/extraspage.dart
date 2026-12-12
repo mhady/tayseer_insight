@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:tayseer_insight/globals.dart' as globals;
 import 'package:tayseer_insight/globals.dart';
 import 'package:tayseer_insight/services/remote_json.dart';
+import 'package:tayseer_insight/services/voweled_quran.dart';
 import 'package:tayseer_insight/utils/announcer.dart';
 import 'package:tayseer_insight/utils/log.dart';
 import 'package:tayseer_insight/utils/nav.dart';
@@ -36,6 +37,10 @@ class ExtrasState extends State<Extras> {
 
   List<Map> _services = [];
   List<Map> _items = [];
+
+  /// What each recording is called on screen: the server's text, with vowels
+  /// when it quotes the Quran (a screen reader guesses the vowels of plain text).
+  List<String> _labels = [];
   _Mode _mode = _Mode.list;
   _Status _status = _Status.loading;
   String _title = _servicesTitle;
@@ -95,9 +100,15 @@ class ExtrasState extends State<Extras> {
         if (args != null) await _openFromAya(args);
       }, _start);
 
+  Future<void> _setItems(List<Map> items) async {
+    final quran = await VoweledQuran.load();
+    _items = items;
+    _labels = [for (final item in items) quran.itemLabel(item)];
+  }
+
   Future<void> _openService(int i) => _run(() async {
         _title = '${_services[i]['name']}';
-        _items = await fetchJsonList('https://${_services[i]['path']}/MP3Files.json');
+        await _setItems(await fetchJsonList('https://${_services[i]['path']}/MP3Files.json'));
         _mode = _Mode.items;
       }, () => _openService(i));
 
@@ -125,7 +136,7 @@ class ExtrasState extends State<Extras> {
       return;
     }
     _title = '${_services[i]['name']}';
-    _items = await fetchJsonList('https://${_services[i]['path']}/MP3Files.json');
+    await _setItems(await fetchJsonList('https://${_services[i]['path']}/MP3Files.json'));
     _mode = _Mode.items;
     final j = _items.indexWhere((e) => '${e['file']}'.contains(file));
     if (j < 0) {
@@ -145,7 +156,7 @@ class ExtrasState extends State<Extras> {
   void _play(int i) {
     _mode = _Mode.play;
     _current = i;
-    _playText = '${_items[i]['text']}';
+    _playText = _labels[i];
     _player.setMetadata(title: _playText, subtitle: _title);
     _player.PlayGoogleDriveFile(_items[i]['file_id']);
     if (mounted) setState(() {});
@@ -210,7 +221,7 @@ class ExtrasState extends State<Extras> {
             );
           case _Mode.items:
             return ChoiceList(
-              labels: [for (final s in _items) '${s['text']}'],
+              labels: _labels,
               onSelected: _play,
             );
           case _Mode.play:

@@ -1,4 +1,5 @@
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tayseer_insight/services/voweled_quran.dart';
 
 /// One saved favourite: sura + aya numbers and the label shown on its button.
 class FavoriteEntry {
@@ -51,7 +52,25 @@ class FavoritesStore {
     await prefs.setStringList(_key(slot), [sora.toString(), aya.toString(), label]);
   }
 
-  /// Label for a slot: the saved label, or the "empty" placeholder.
-  static String labelFor(List<FavoriteEntry?> entries, int slot) =>
-      entries[slot]?.label ?? emptyLabels[slot];
+  /// Label for a slot: the "empty" placeholder, or the saved favourite.
+  ///
+  /// With [quran] the label is rebuilt from the sura and ayah numbers, with
+  /// vowels (favourites saved by earlier versions hold the plain text, which a
+  /// screen reader has to guess); without it, or if the ayah is unknown, the
+  /// label that was saved.
+  static String labelFor(List<FavoriteEntry?> entries, int slot, {VoweledQuran? quran}) {
+    final entry = entries[slot];
+    if (entry == null) return emptyLabels[slot];
+    return voweledLabelOf(entry, quran) ?? entry.label;
+  }
+
+  /// "الفَاتِحَة(2) الْحَمْدُ لِلَّهِ رَبِّ": sura name, ayah number and the first
+  /// three words, all voweled; `null` when [quran] does not know the ayah.
+  static String? voweledLabelOf(FavoriteEntry entry, VoweledQuran? quran) {
+    if (quran == null) return null;
+    final name = quran.suraName(entry.sora);
+    final start = quran.ayaStart(entry.sora, entry.aya, ellipsis: false);
+    if (name == null || start == null) return null;
+    return '$name(${entry.aya}) $start';
+  }
 }

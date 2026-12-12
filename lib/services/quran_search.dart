@@ -88,10 +88,15 @@ String normalizeArabic(String input) {
 class QuranSearch {
   /// [ayat] rows have `sura`, `ayah` (both strings) and `ayahtext`.
   /// [suras] rows have `sura_order` and `sura_name`; repeats are ignored.
+  ///
+  /// Matching always uses the plain text; [displayText] (sura, aya) may give the
+  /// same ayah with full vowels, which is what the list then shows and the
+  /// screen reader reads.
   QuranSearch({
     required List<Map> ayat,
     required List<Map> suras,
     this.maxHits = 60,
+    String? Function(int sura, int aya)? displayText,
   }) {
     for (final s in suras) {
       final order = s['sura_order'];
@@ -104,7 +109,7 @@ class QuranSearch {
       final text = '${a['ayahtext'] ?? ''}';
       if (sura == null || aya == null || text.isEmpty) continue;
       final norm = normalizeArabic(text);
-      _rows.add(_Row(sura, aya, text, norm));
+      _rows.add(_Row(sura, aya, displayText?.call(sura, aya) ?? text, text, norm));
     }
     _rows.sort((x, y) =>
         x.sura != y.sura ? x.sura.compareTo(y.sura) : x.aya.compareTo(y.aya));
@@ -224,16 +229,22 @@ class QuranSearch {
         sura: r.sura,
         suraName: suraName(r.sura),
         aya: r.aya,
-        snippet: _snippet(r.text, words),
+        snippet: _snippet(r.text, r.plain, words),
       );
 
   /// About ten words of the ayah, starting just before the first matched word.
-  static String _snippet(String text, List<String>? words, {int span = 10}) {
-    final parts = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  static String _snippet(String text, String plain, List<String>? words,
+      {int span = 10}) {
+    List<String> split(String s) =>
+        s.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final parts = split(text);
     if (parts.length <= span) return parts.join(' ');
     var first = 0;
     if (words != null) {
-      first = parts.indexWhere((p) {
+      // Find the matched word in the plain text when both have the same words.
+      final plainParts = split(plain);
+      final basis = plainParts.length == parts.length ? plainParts : parts;
+      first = basis.indexWhere((p) {
         final n = normalizeArabic(p);
         return n.contains(words.first);
       });
@@ -247,10 +258,14 @@ class QuranSearch {
 }
 
 class _Row {
-  _Row(this.sura, this.aya, this.text, this.norm) : padded = ' $norm ';
+  _Row(this.sura, this.aya, this.text, this.plain, this.norm)
+      : padded = ' $norm ';
   final int sura;
   final int aya;
+
+  /// What is shown (voweled when available) and the plain original.
   final String text;
+  final String plain;
   final String norm;
 
   /// [norm] with a space on both sides, to match whole words.

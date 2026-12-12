@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:tayseer_insight/globals.dart';
 import 'package:tayseer_insight/utils/announcer.dart';
 import 'package:tayseer_insight/services/favorites_store.dart';
+import 'package:tayseer_insight/services/voweled_quran.dart';
 import 'package:tayseer_insight/widgets/app_button.dart';
 import 'package:tayseer_insight/widgets/app_scaffold.dart';
 
@@ -14,6 +15,7 @@ class Favorites extends StatefulWidget {
 
 class FavoritesPageState extends State<Favorites> {
   List<FavoriteEntry?> _entries = List.filled(FavoritesStore.slots, null);
+  VoweledQuran _quran = VoweledQuran.empty;
 
   @override
   void initState() {
@@ -23,8 +25,12 @@ class FavoritesPageState extends State<Favorites> {
 
   Future<void> _load() async {
     final entries = await FavoritesStore.load();
+    final quran = await VoweledQuran.load();
     if (!mounted) return;
-    setState(() => _entries = entries);
+    setState(() {
+      _entries = entries;
+      _quran = quran;
+    });
   }
 
   /// Sura/aya numbers are passed to the player as zero-padded 3-digit strings.
@@ -49,7 +55,7 @@ class FavoritesPageState extends State<Favorites> {
         itemCount: FavoritesStore.slots,
         separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (context, slot) => AppButton(
-          label: FavoritesStore.labelFor(_entries, slot),
+          label: FavoritesStore.labelFor(_entries, slot, quran: _quran),
           expand: true,
           minHeight: 70,
           autofocus: slot == 0,

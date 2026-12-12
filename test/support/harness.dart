@@ -16,6 +16,7 @@ http.Client fakeServer({bool brokenReaderFile = false}) {
       body = 'khedma=${json([
             {'name': 'التقدمات الصغرى', 'path': 'addons.quraat.info'},
             {'name': 'خدمة أخرى', 'path': 'other.quraat.info'},
+            {'name': 'أوائل الآيات', 'path': 'quotes.quraat.info'},
           ])}';
     } else if (url == 'https://addons.quraat.info/MP3Files.json') {
       body = json([
@@ -23,10 +24,22 @@ http.Client fakeServer({bool brokenReaderFile = false}) {
         {'text': 'تقدمة البقرة', 'file_id': 'id2', 'file': 'x/S002A055I.mp3'},
         {'text': 'تقدمة آل عمران', 'file_id': 'id3', 'file': 'x/S003A001I.mp3'},
       ]);
+    } else if (url == 'https://quotes.quraat.info/MP3Files.json') {
+      // Recordings labelled with the first words of their ayah, plain (as the
+      // server has them), and one that is not a quote.
+      body = json([
+        {
+          'text': 'ختم الله على قلوبهم وعلى سمعهم...',
+          'file_id': 'q1',
+          'file': 'S002A007I.mp3',
+        },
+        {'text': 'الجزء الأول', 'file_id': 'q2', 'file': 'x.mp3'},
+      ]);
     } else if (url.endsWith('khatma.json')) {
       body = 'khatma=${json([
             {'name': 'ختمة مع بيانات', 'path': 'k1.quraat.info', 'hasDB': '1'},
             {'name': 'ختمة بسيطة', 'path': 'k2.quraat.info', 'hasDB': '0'},
+            {'name': 'ختمة بأوائل الآيات', 'path': 'quotes.quraat.info', 'hasDB': '0'},
           ])}';
     } else if (url == 'https://k1.quraat.info/MP3FilesWithReaderAuditor.json') {
       body = brokenReaderFile

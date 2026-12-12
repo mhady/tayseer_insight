@@ -126,6 +126,8 @@ class AppBottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final stacked = AppTheme.textScale(context) > 1.3 && children.length > 2;
+    // Five or more buttons would be too narrow in one row: three to a row.
+    final threeAcross = !stacked && children.length > 4;
     return Container(
       decoration: const BoxDecoration(
         color: AppColors.ink,
@@ -154,11 +156,26 @@ class AppBottomBar extends StatelessWidget {
                     ],
                   );
                 })
-              : Row(
-                  children: [
-                    for (final c in children) Expanded(child: c),
-                  ],
-                ),
+              : threeAcross
+                  ? Column(
+                      // Only as tall as its rows: the bar sits under the body, it
+                      // must not take the whole screen.
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < children.length; i += 3)
+                          Row(
+                            children: [
+                              for (final c in children.skip(i).take(3))
+                                Expanded(child: c),
+                            ],
+                          ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        for (final c in children) Expanded(child: c),
+                      ],
+                    ),
           ),
         ),
       ),

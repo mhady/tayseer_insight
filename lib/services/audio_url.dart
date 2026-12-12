@@ -4,6 +4,14 @@ import 'package:tayseer_insight/utils/aya_utils.dart';
 const String defaultAudioBaseUrl = 'https://sound.quraat.info/';
 const String defaultReaderFolder = 'ATolbaHfs';
 
+/// Whether [reader] has recorded this ayah: a recording starts at the Fatiha
+/// and stops at (`tosura`, `toaya`).
+bool readerHasAya(Map reader, int sora, int aya) {
+  final toSura = int.tryParse('${reader['tosura']}') ?? 114;
+  final toAya = int.tryParse('${reader['toaya']}') ?? 999;
+  return sora < toSura || (sora == toSura && aya <= toAya);
+}
+
 /// Chooses the online MP3 address for one ayah.
 ///
 /// Same rules the player used before (one copy instead of two identical

@@ -1,3 +1,4 @@
+import 'support/sura_names.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,6 +9,7 @@ import 'package:tayseer_insight/globals.dart' as globals;
 import 'package:tayseer_insight/screens/voice_search.dart';
 import 'package:tayseer_insight/services/quran_search.dart';
 import 'package:tayseer_insight/services/voice_input.dart';
+import 'package:tayseer_insight/services/voweled_quran.dart';
 
 import 'support/harness.dart';
 
@@ -76,6 +78,26 @@ void main() {
       expect(search.suraName(114), 'الناس');
       expect(search.ayatOfSura(1), hasLength(7));
       expect(search.ayatOfSura(2), hasLength(286));
+    });
+  });
+
+  group('voweled display', () {
+    test('the list shows the ayah with vowels while matching stays on plain text',
+        () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final voweled = await VoweledQuran.load();
+      final withVowels =
+          QuranSearch(ayat: ayat, suras: suras, displayText: voweled.ayaText);
+      final r = withVowels.search('الحمد لله رب العالمين');
+      expect(r.hits, isNotEmpty);
+      final hit = r.hits.firstWhere((h) => h.sura == 1 && h.aya == 2);
+      expect(hit.snippet, contains('َ')); // has a fatha
+      // The voweled spelling writes الْعَٰلَمِينَ with a dagger alef.
+      expect(normalizeArabic(hit.snippet), contains('الحمد لله رب العلمين'));
+      // Same hits as without vowels.
+      final plain = search.search('الحمد لله رب العالمين');
+      expect([for (final h in r.hits) (h.sura, h.aya)],
+          [for (final h in plain.hits) (h.sura, h.aya)]);
     });
   });
 
@@ -211,11 +233,11 @@ void main() {
       voice.onWords!('الحمد لله رب العالمين', true);
       await tester.pumpAndSettle();
 
-      expect(find.text('الفاتحة — آية 2'), findsOneWidget);
+      expect(find.text('$fatiha — آية 2'), findsOneWidget);
       expect(find.textContaining('الحمد لله رب العالمين'), findsWidgets);
       expect(find.textContaining('عدد النتائج'), findsOneWidget);
 
-      await tester.tap(find.text('الفاتحة — آية 2'));
+      await tester.tap(find.text('$fatiha — آية 2'));
       await tester.pumpAndSettle();
       expect(find.text('sub:001:002'), findsOneWidget);
       expect(voice.cancels, greaterThan(0));
@@ -229,10 +251,10 @@ void main() {
       // The recogniser never marks the words final, it just stops.
       voice.onWords!('الحمد لله رب العالمين', false);
       await tester.pump();
-      expect(find.text('الفاتحة — آية 2'), findsNothing);
+      expect(find.text('$fatiha — آية 2'), findsNothing);
       voice.onListening!(false);
       await tester.pumpAndSettle();
-      expect(find.text('الفاتحة — آية 2'), findsOneWidget);
+      expect(find.text('$fatiha — آية 2'), findsOneWidget);
     });
 
     testWidgets('final words and the stop that follows search only once',
@@ -242,7 +264,7 @@ void main() {
       await tester.pumpAndSettle();
       voice.onWords!('سورة الإخلاص', true);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('الإخلاص — آية 1'));
+      await tester.tap(find.text('$ikhlas — آية 1'));
       await tester.pumpAndSettle();
       expect(find.text('sub:112:001'), findsOneWidget);
     });
@@ -253,9 +275,9 @@ void main() {
       await tester.pumpAndSettle();
       voice.onWords!('سورة الإخلاص', true);
       await tester.pumpAndSettle();
-      expect(find.textContaining('سورة الإخلاص، 4 آية'), findsOneWidget);
-      expect(find.text('الإخلاص — آية 1'), findsOneWidget);
-      expect(find.text('الإخلاص — آية 4'), findsOneWidget);
+      expect(find.textContaining('سورة $ikhlas، 4 آية'), findsOneWidget);
+      expect(find.text('$ikhlas — آية 1'), findsOneWidget);
+      expect(find.text('$ikhlas — آية 4'), findsOneWidget);
     });
 
     testWidgets('typing works without a microphone', (tester) async {
@@ -268,7 +290,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'الناس');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
-      expect(find.text('الناس — آية 1'), findsOneWidget);
+      expect(find.text('$nas — آية 1'), findsOneWidget);
     });
 
     testWidgets('a phone with no recogniser is told what to install', (tester) async {
@@ -333,7 +355,7 @@ void main() {
       voice.onWords!('سورة الإخلاص', true);
       await tester.pump(const Duration(seconds: 3));
       expect(find.textContaining('لم أسمع شيئًا'), findsNothing);
-      expect(find.text('الإخلاص — آية 1'), findsOneWidget);
+      expect(find.text('$ikhlas — آية 1'), findsOneWidget);
     });
 
     testWidgets('an empty final result after good words keeps the results',
@@ -347,7 +369,7 @@ void main() {
       voice.onWords!('', true); // the recogniser's empty final result
       await tester.pump(const Duration(seconds: 3));
       expect(find.textContaining('لم أسمع شيئًا'), findsNothing);
-      expect(find.text('الإخلاص — آية 1'), findsOneWidget);
+      expect(find.text('$ikhlas — آية 1'), findsOneWidget);
       expect(find.text('سورة الإخلاص'), findsOneWidget); // still in the box
     });
 
@@ -358,7 +380,7 @@ void main() {
       await tester.pumpAndSettle();
       voice.onWords!('سورة الإخلاص', true);
       await tester.pumpAndSettle();
-      expect(find.text('الإخلاص — آية 1'), findsOneWidget);
+      expect(find.text('$ikhlas — آية 1'), findsOneWidget);
 
       await tester.tap(find.text('جارٍ الاستماع… اضغط للإيقاف'));
       await tester.pumpAndSettle();
@@ -367,7 +389,7 @@ void main() {
       voice.onListening!(false); // second try: silence
       await tester.pump(const Duration(seconds: 3));
       expect(find.textContaining('لم أسمع شيئًا'), findsOneWidget);
-      expect(find.text('الإخلاص — آية 1'), findsNothing);
+      expect(find.text('$ikhlas — آية 1'), findsNothing);
     });
 
     testWidgets('network and busy errors say what to do', (tester) async {
@@ -405,7 +427,7 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.textContaining('الفاتحة — آية 1'), findsOneWidget);
+      expect(find.textContaining('$fatiha — آية 1'), findsOneWidget);
     });
 
     testWidgets('a late "no match" error after good words is ignored', (tester) async {
@@ -415,7 +437,7 @@ void main() {
       voice.onWords!('سورة الفلق', true);
       voice.onProblem!(VoiceProblem.noMatch);
       await tester.pumpAndSettle();
-      expect(find.text('الفلق — آية 1'), findsOneWidget);
+      expect(find.text('$falaq — آية 1'), findsOneWidget);
       expect(find.textContaining('لم أفهم'), findsNothing);
     });
   });

@@ -290,7 +290,21 @@ class audioPlayerQuraat {
     isComplete = true;
     _position = _duration;
     _notify();
+    final token = _token;
     oncompeleted();
+    // The engine still counts a finished track as "playing". Left like that, any
+    // short interruption (TalkBack speaking after a swipe) pauses it and then
+    // "resumes" it, which plays the whole clip again. Pause it for real, unless
+    // the owner has already started or stopped something.
+    if (!_disposed && token == _token) unawaited(_release());
+  }
+
+  Future<void> _release() async {
+    try {
+      await _engine?.pause();
+    } catch (e) {
+      log('pause after finish failed: $e');
+    }
   }
 
   void _onEngineError(Object error) {

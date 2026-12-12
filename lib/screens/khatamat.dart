@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:tayseer_insight/globals.dart' as globals;
 import 'package:tayseer_insight/services/remote_json.dart';
+import 'package:tayseer_insight/services/voweled_quran.dart';
 import 'package:tayseer_insight/utils/announcer.dart';
 import 'package:tayseer_insight/utils/log.dart';
 import 'package:tayseer_insight/utils/nav.dart';
@@ -31,6 +32,10 @@ class KhatamatState extends State<Khatamat> {
 
   List<Map> _khatamat = [];
   List<Map> _items = [];
+
+  /// What each recording is called on screen: the server's text, with vowels
+  /// when it quotes the Quran (a screen reader guesses the vowels of plain text).
+  List<String> _labels = [];
   _Mode _mode = _Mode.list;
   _Status _status = _Status.loading;
   String _title = _listTitle;
@@ -87,16 +92,20 @@ class KhatamatState extends State<Khatamat> {
         _title = '${k['name']}';
         _hasDb = '${k['hasDB']}' == '1';
         final base = 'https://${k['path']}';
+        List<Map> items;
         if (_hasDb) {
           try {
-            _items = await fetchJsonList('$base/MP3FilesWithReaderAuditor.json');
+            items = await fetchJsonList('$base/MP3FilesWithReaderAuditor.json');
           } on FormatException {
             _hasDb = false; // file missing/invalid: fall back to the plain list
-            _items = await fetchJsonList('$base/MP3Files.json');
+            items = await fetchJsonList('$base/MP3Files.json');
           }
         } else {
-          _items = await fetchJsonList('$base/MP3Files.json');
+          items = await fetchJsonList('$base/MP3Files.json');
         }
+        final quran = await VoweledQuran.load();
+        _items = items;
+        _labels = [for (final item in items) quran.itemLabel(item)];
         _mode = _Mode.items;
       }, () => _openKhatma(i));
 
@@ -108,7 +117,7 @@ class KhatamatState extends State<Khatamat> {
   void _play(int i) {
     _mode = _Mode.play;
     _current = i;
-    _playText = '${_items[i]['text']}';
+    _playText = _labels[i];
     _player.setMetadata(title: _playText, subtitle: _title);
     _player.PlayGoogleDriveFile(_items[i]['file_id']);
     if (mounted) setState(() {});
@@ -171,7 +180,7 @@ class KhatamatState extends State<Khatamat> {
             );
           case _Mode.items:
             return ChoiceList(
-              labels: [for (final s in _items) '${s['text']}'],
+              labels: _labels,
               subtitles: _hasDb
                   ? [
                       for (var i = 0; i < _items.length; i++)

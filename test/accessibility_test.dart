@@ -1,3 +1,4 @@
+import 'support/sura_names.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tayseer_insight/audioPlayerQuraat.dart';
 import 'package:tayseer_insight/globals.dart' as globals;
 import 'package:tayseer_insight/screens/extraspage.dart';
+import 'package:tayseer_insight/screens/farshiat.dart';
 import 'package:tayseer_insight/screens/favorites.dart';
 import 'package:tayseer_insight/screens/khatamat.dart';
 import 'package:tayseer_insight/screens/qare2Settings.dart';
@@ -15,13 +17,16 @@ import 'package:tayseer_insight/screens/subpage.dart';
 import 'package:tayseer_insight/screens/sura_subpage.dart';
 import 'package:tayseer_insight/screens/tafseer_settings.dart';
 import 'package:tayseer_insight/screens/taqdemat.dart';
+import 'package:tayseer_insight/services/taqdemat_store.dart';
 import 'package:tayseer_insight/screens/tashabohat.dart';
 import 'package:tayseer_insight/screens/voice_search.dart';
+import 'package:tayseer_insight/services/farshiat_db.dart';
 import 'package:tayseer_insight/services/remote_json.dart';
 import 'package:tayseer_insight/widgets/app_dialog.dart';
 import 'package:tayseer_insight/widgets/loading_view.dart';
 
 import 'fakes/fake_audio_engine.dart';
+import 'support/fake_farshiat.dart';
 import 'support/harness.dart';
 
 /// Every screen and dialog, at normal, 2x and 3x system text size:
@@ -144,18 +149,32 @@ final List<_Screen> _screens = [
   }),
   _Screen('Replace favourite dialog', (t, h) async {
     await _openFavouritePicker(t, h);
-    await _tapAndWait(t, 'البقرة(255) الله لا إله', 'استبدال');
+    await _tapAndWait(t, await baqara255Label(), 'استبدال');
+  }),
+  _Screen('Farshiat search', (t, h) async {
+    await h.open(t, 'farshiat');
+    await waitFor(t, find.text('اضغط وتحدث'));
+    await t.enterText(find.byType(TextField), 'رضوان');
+    await t.pumpAndSettle();
+    // At large text sizes the panel fills the screen and the list is below it.
+    await t.drag(find.byType(CustomScrollView).first, const Offset(0, -700));
+    await t.pumpAndSettle();
+    expect(find.widgetWithText(ElevatedButton, 'رضوان'), findsOneWidget);
+  }),
+  _Screen('Farshiat details', (t, h) async {
+    await h.open(t, 'farshiatDetails', arguments: const FarshiatArgs(1));
+    await waitFor(t, find.textContaining('كيفية قراءته'));
   }),
   _Screen('Settings', (t, h) async {
     await h.open(t, 'settings');
   }),
   _Screen('Favorites', (t, h) async {
     await h.open(t, 'favorites');
-    await waitFor(t, find.text('البقرة(255) الله لا إله'));
+    await waitFor(t, find.text(await baqara255Label()));
   }),
   _Screen('Sura list', (t, h) async {
     await h.open(t, 'suras', arguments: RequiredSura(id: 1));
-    await waitFor(t, find.text('الفاتحة'));
+    await waitFor(t, find.text(fatiha));
   }),
   _Screen('Reader picker', (t, h) async {
     await h.open(t, 'qare');
@@ -171,6 +190,25 @@ final List<_Screen> _screens = [
   _Screen('Intro list (taqdemat)', (t, h) async {
     await h.open(t, 'taqdemat');
     await waitFor(t, find.byType(Card));
+  }),
+  _Screen('Taqdemat sura picker', (t, h) async {
+    await h.open(t, 'taqdemat');
+    await waitFor(t, find.byType(Card));
+    await t.tap(find.text('كل التقدمات'));
+    await t.pumpAndSettle();
+    await waitFor(t, find.text('اختر السورة'));
+  }),
+  _Screen('Taqdema player', (t, h) async {
+    await h.open(t, 'taqdemat');
+    await waitFor(t, find.byType(Card));
+    // At large text sizes the first entry's buttons start below the fold.
+    await t.scrollUntilVisible(find.text('الصغرى').first, 200,
+        scrollable: find.byType(Scrollable).first);
+    await t.ensureVisible(find.text('الصغرى').first);
+    await t.pumpAndSettle();
+    await t.tap(find.text('الصغرى').first);
+    await t.pumpAndSettle();
+    await waitFor(t, find.text('خروج'));
   }),
   _Screen('Khadamat: services', (t, h) async {
     await h.open(t, 'extras');
@@ -219,8 +257,8 @@ final List<_Screen> _screens = [
   }),
   _Screen('Ayah number dialog', (t, h) async {
     await h.open(t, 'suras', arguments: RequiredSura(id: 1));
-    await waitFor(t, find.text('الفاتحة'));
-    await t.tap(find.text('الفاتحة'));
+    await waitFor(t, find.text(fatiha));
+    await t.tap(find.text(fatiha));
     await t.pumpAndSettle();
     await t.tap(find.text('ذهاب')); // show the inline error state too
     await t.pumpAndSettle();
@@ -254,6 +292,8 @@ void main() {
       'favorite1': ['2', '255', 'البقرة(255) الله لا إله'],
     });
     rootBundle.clear();
+    farshiatRepositoryFactory = FakeFarshiatRepository.new;
+    TaqdematStore.resetForTest();
     engine = FakeAudioEngine(duration: const Duration(minutes: 3));
     audioPlayerQuraat.engineFactory = () => engine;
     httpClientFactory = () => fakeServer();
@@ -282,7 +322,7 @@ void main() {
           'qare': (_) => Qare2Settings(),
           'tafseer': (_) => TafseerSettings(),
           'shwahed': (_) => ShwahedSettings(),
-          'taqdemat': (_) => Taqdemat(),
+          'taqdemat': (_) => const Taqdemat(),
           'extras': (_) => const Extras(),
           'khatamat': (_) => const Khatamat(),
           'broken': (_) => const _BrokenScreen(),
@@ -291,6 +331,8 @@ void main() {
           'voice': (_) => const VoiceSearch(),
           'ayah': (_) => const SubPage(),
           'tashabohat': (_) => const Tashabohat(),
+          'farshiat': (_) => const FarshiatSearch(),
+          'farshiatDetails': (_) => const FarshiatDetails(),
         });
         await tester.pumpWidget(h.app);
         await screen.reach(tester, h);

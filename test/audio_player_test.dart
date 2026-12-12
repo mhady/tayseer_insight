@@ -126,6 +126,61 @@ void main() {
     });
   });
 
+  group('after the audio finishes', () {
+    /// What just_audio does around TalkBack's speech: it pauses a player that
+    /// says it is playing, and plays it again when the speech ends.
+    Future<void> talkBackSpeaks() async {
+      final interrupted = engine.playing;
+      if (interrupted) await engine.pause();
+      await pumpEventQueue();
+      if (interrupted) engine.play();
+      await pumpEventQueue();
+    }
+
+    test('a screen reader speaking does not play the finished clip again', () async {
+      player.setPlayUrl('https://x/a.mp3');
+      await player.play();
+      engine.emitComplete();
+      await pumpEventQueue();
+      expect(engine.playing, isFalse);
+
+      await talkBackSpeaks();
+      await talkBackSpeaks();
+
+      expect(engine.count('play'), 1);
+      expect(player.isStarted, isFalse);
+      expect(finished, 1);
+    });
+
+    test('speech during playback still pauses and then resumes it', () async {
+      player.setPlayUrl('https://x/a.mp3');
+      await player.play();
+      await talkBackSpeaks();
+      expect(engine.playing, isTrue);
+      expect(player.isStarted, isTrue);
+    });
+
+    test('the next clip started from the completion callback is not paused', () async {
+      player.dispose();
+      engine = FakeAudioEngine();
+      player = audioPlayerQuraat(
+        onStateChanged: () {},
+        oncompeleted: () {
+          if (engine.count('load') == 1) player.play(onlineURL: 'https://x/2.mp3');
+        },
+      );
+      player.setPlayUrl('https://x/1.mp3');
+      await player.play();
+      engine.emitComplete();
+      await pumpEventQueue();
+
+      expect(engine.loads.map((l) => l.source), ['https://x/1.mp3', 'https://x/2.mp3']);
+      expect(engine.playing, isTrue);
+      expect(player.isStarted, isTrue);
+      expect(engine.count('pause'), 0);
+    });
+  });
+
   group('the system / notification changes playback', () {
     setUp(() async {
       player.setPlayUrl('https://x/a.mp3');

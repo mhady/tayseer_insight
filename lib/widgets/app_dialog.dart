@@ -132,10 +132,15 @@ List<String> readingChunks(String text, {int max = 300}) {
 /// the reader's focus, so the text is read right after the dialog's title
 /// instead of focus jumping to a button.
 class ReadableText extends StatelessWidget {
-  const ReadableText(this.text, {super.key, this.fontSize = 20});
+  const ReadableText(this.text,
+      {super.key, this.fontSize = 20, this.autofocus = true});
 
   final String text;
   final double fontSize;
+
+  /// The first piece takes the reader's focus (a screen with several of these
+  /// gives only one of them `true`).
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -147,7 +152,7 @@ class ReadableText extends StatelessWidget {
         for (var i = 0; i < chunks.length; i++)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: i == 0
+            child: i == 0 && autofocus
                 ? Focus(autofocus: true, child: _chunk(chunks[i]))
                 : _chunk(chunks[i]),
           ),

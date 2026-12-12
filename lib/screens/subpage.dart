@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:collection/collection.dart';
@@ -12,6 +13,7 @@ import 'package:tayseer_insight/services/local_audio.dart';
 import 'package:tayseer_insight/screens/tashabohat.dart';
 import 'package:tayseer_insight/services/readers_store.dart';
 import 'package:tayseer_insight/services/tashaboh_store.dart';
+import 'package:tayseer_insight/services/voweled_quran.dart';
 import 'package:tayseer_insight/utils/announcer.dart';
 import 'package:tayseer_insight/utils/aya_utils.dart';
 import 'package:tayseer_insight/utils/log.dart';
@@ -45,6 +47,12 @@ class SubPageState extends State<SubPage> {
   String? thirdWord;
   int? introTndex;
 
+  /// A reader chosen for THIS ayah only (its folder); null = the reader chosen
+  /// in the settings. Forgotten as soon as another ayah is opened.
+  String? _ayaReader;
+
+  String get _readerFolder => _ayaReader ?? globals.qre2Folder;
+
   bool _introExists = false;
   bool _tayseerExist = false;
   bool _introKExists = false;
@@ -63,6 +71,9 @@ class SubPageState extends State<SubPage> {
 
   bool data_ready = false;
   bool _loadFailed = false;
+
+  /// Delays the first announcement until the screen has been spoken.
+  Timer? _openAnnouncement;
 
   // ---- navigation is serialised: rapid taps on Next/Previous are queued and
   // only the newest target is loaded, so data never mixes between ayat.
@@ -106,6 +117,7 @@ class SubPageState extends State<SubPage> {
 
   @override
   void dispose() {
+    _openAnnouncement?.cancel();
     audioPlayerQ.dispose();
     for (final c in [
       tafseerValue,
@@ -145,6 +157,7 @@ class SubPageState extends State<SubPage> {
         data_ready = true;
         _loadFailed = false;
       });
+      _announceExtrasOnOpen();
     } catch (e, st) {
       log('initial load failed: $e\n$st');
       if (mounted) setState(() => _loadFailed = true);
@@ -162,6 +175,7 @@ class SubPageState extends State<SubPage> {
       while (_wantedAya != null && mounted) {
         currrentAya = _wantedAya!;
         _wantedAya = null;
+        _ayaReader = null;
         await _loadAyah();
       }
     } catch (e, st) {
@@ -195,8 +209,11 @@ class SubPageState extends State<SubPage> {
   Future<void> _moveTo(int target) async {
     // If audio was running in continuous mode, keep going from the new ayah.
     final resume = continuosReading && audioPlayerQ.isStarted;
+    // Remembered at once, so a second tap before the first move starts counts
+    // from this target (and not from the ayah still on screen).
+    _wantedAya = target;
     await audioPlayerQ.stop();
-    await _goToAya(target);
+    await _goToAya(_wantedAya ?? target); // the newest tap wins
     if (resume && mounted && !_navBusy) await audioPlayerQ.play();
   }
 
@@ -240,7 +257,7 @@ class SubPageState extends State<SubPage> {
     if (currrentAya > last) currrentAya = last;
     if (currrentAya < 1) currrentAya = 1;
 
-    _loadAyaText();
+    await _loadAyaText();
     await Future.wait([
       _loadAarabData(),
       _loadTafseerData(),
@@ -266,13 +283,20 @@ class SubPageState extends State<SubPage> {
     final item = _mySora!.firstWhereOrNull((e) => e['sura_order'] == currrentSora);
     if (item == null) throw StateError('sura $currrentSora not found');
     lastAya = item['ayat'];
-    suraNameValue.text = item['sura_name'];
+    // With vowels: a screen reader pronounces plain Arabic by guesswork.
+    suraNameValue.text = (await VoweledQuran.load()).suraName(currrentSora) ??
+        item['sura_name'];
   }
 
-  void _loadAyaText() {
+  Future<void> _loadAyaText() async {
     final item = globals.AyaTextList.firstWhereOrNull(
         (e) => e['ayah'] == '$currrentAya' && e['sura'] == '$currrentSora');
-    ayahtextValue.text = item?['ayahtext']?.toString() ?? '';
+    // Voweled: a screen reader pronounces plain Arabic by guesswork. The plain
+    // text is the fallback if the voweled file is unavailable.
+    final voweled = await VoweledQuran.load();
+    ayahtextValue.text = voweled.ayaText(currrentSora, currrentAya) ??
+        item?['ayahtext']?.toString() ??
+        '';
     // First three words label the favourite.
     final words = ayahtextValue.text.split(' ').where((w) => w.isNotEmpty).toList();
     firstWord = words.isNotEmpty ? words[0] : ' ';
@@ -283,7 +307,7 @@ class SubPageState extends State<SubPage> {
   void _updateShareUrl() {
     final a = pad3(currrentAya);
     final s = pad3(currrentSora);
-    urlValue.text = '${globals.audioUrl}${globals.qre2Folder}/S$s/S${s}A$a.mp3';
+    urlValue.text = '${globals.audioUrl}$_heardFolder/S$s/S${s}A$a.mp3';
   }
 
   Future<void> _loadAarabData() async {
@@ -385,6 +409,19 @@ class SubPageState extends State<SubPage> {
     if (gamaa != null) introTndex = gamaa['id'];
   }
 
+  /// When the screen opens, the screen reader first says its name and moves its
+  /// focus, which cuts off anything announced at that moment: wait for that.
+  void _announceExtrasOnOpen() {
+    final aya = currrentAya;
+    _openAnnouncement?.cancel();
+    _openAnnouncement = Timer(const Duration(milliseconds: 1500), () {
+      // Not if the user has already moved on, or another screen is on top.
+      if (mounted && currrentAya == aya && (ModalRoute.of(context)?.isCurrent ?? false)) {
+        _announceExtras();
+      }
+    });
+  }
+
   /// Tells a screen-reader user which extra buttons this ayah has (they used
   /// to appear and disappear silently). Skipped during continuous listening
   /// so speech does not talk over the recitation.
@@ -392,7 +429,7 @@ class SubPageState extends State<SubPage> {
     if (continuosReading) return;
     final extras = <String>[
       if (_shwahedExists) 'الشواهد',
-      if (_showTashabohat) 'المتشابهات',
+      if (_showTashabohat) 'المتشابهات، ${_placesCount(_tashabohCount)}',
       if (_introExists) 'تقدمة صغرى',
       if (_introKExists) 'تقدمة كبرى',
       if (_tayseerExist) 'التيسير المعلم',
@@ -400,6 +437,13 @@ class SubPageState extends State<SubPage> {
     ];
     if (extras.isNotEmpty) _announce('متاح لهذه الآية: ${extras.join('، ')}');
   }
+
+  static String _placesCount(int n) => switch (n) {
+        1 => 'موضع واحد',
+        2 => 'موضعان',
+        <= 10 => '$n مواضع',
+        _ => '$n موضعا',
+      };
 
   // ------------------------------------------------------------------ audio
 
@@ -409,26 +453,93 @@ class SubPageState extends State<SubPage> {
     _readers = await ReadersStore.load();
     var path = resolveAudioUrl(
       readers: _readers!,
-      folder: globals.qre2Folder,
+      folder: _readerFolder,
       sora: currrentSora,
       aya: currrentAya,
       baseUrl: globals.audioUrl,
     );
     // If a downloaded copy cannot be played, the player falls back to this.
     audioPlayerQ.setFallbackUrl(path);
-    final reader = _readers!.firstWhereOrNull((e) => e['folder'] == globals.qre2Folder);
+    final reader = _readers!.firstWhereOrNull((e) => e['folder'] == _heardFolder);
     audioPlayerQ.setMetadata(
       title: 'سورة ${suraNameValue.text}، الآية $currrentAya',
       subtitle: reader == null ? null : '${reader['shikh']} - ${reader['khatma']}',
     );
 
     // Prefer a downloaded copy when one exists (Android only).
-    final local = await LocalAudio.findAya(globals.qre2Folder, currrentSora, currrentAya);
+    final local = await LocalAudio.findAya(_readerFolder, currrentSora, currrentAya);
     if (local != null) {
       path = local;
       audioPlayerQ.setIsLocal(true);
     }
     audioPlayerQ.setPlayUrl(path);
+  }
+
+  // ----------------------------------------------------- reader for this ayah
+
+  /// The reader actually heard: the chosen one, unless their recording stops
+  /// before this ayah (then the default reader's is played).
+  String get _heardFolder {
+    final chosen = _readers?.firstWhereOrNull((e) => e['folder'] == _readerFolder);
+    return chosen == null || readerHasAya(chosen, currrentSora, currrentAya)
+        ? _readerFolder
+        : defaultReaderFolder;
+  }
+
+  String _readerLabel(Map r) => '${r['shikh']} - ${r['khatma']} - ${r['text']}';
+
+  /// Lets the user hear THIS ayah in another reader's voice; only those who
+  /// have recorded it are offered. Nothing is saved: moving to another ayah
+  /// brings back the reader chosen in the settings.
+  Future<void> _chooseAyaReader() async {
+    final readers = await ReadersStore.load();
+    if (!mounted) return;
+    final current = _heardFolder;
+    final available = [
+      for (final r in readers)
+        if (readerHasAya(r, currrentSora, currrentAya)) r,
+    ];
+    final picked = await showAppDialog<String>(
+      context,
+      title: 'اختر القارئ لهذه الآية فقط',
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final r in available)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: AppButton(
+                label: r['folder'] == current
+                    ? 'القارئ الحالي: ${_readerLabel(r)}'
+                    : _readerLabel(r),
+                expand: true,
+                fontSize: 19,
+                minHeight: 56,
+                onPressed: () => Navigator.of(context).pop('${r['folder']}'),
+              ),
+            ),
+        ],
+      ),
+      actions: [
+        AppButton(
+          label: 'إلغاء',
+          fontSize: 20,
+          minHeight: 52,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
+    );
+    if (picked == null || !mounted || picked == current) return;
+    _ayaReader = picked == globals.qre2Folder ? null : picked;
+    await audioPlayerQ.stop();
+    await setPlayUrl();
+    _updateShareUrl();
+    if (!mounted) return;
+    setState(() {});
+    final name = readers.firstWhereOrNull((r) => r['folder'] == picked);
+    _announce('تم اختيار ${name == null ? 'القارئ' : _readerLabel(name)} '
+        'لهذه الآية فقط');
   }
 
   // -------------------------------------------------------------- favourites
@@ -437,6 +548,9 @@ class SubPageState extends State<SubPage> {
   /// holds something, asks before replacing it.
   Future<void> _saveFavorite(int slot, {FavoriteEntry? existing}) async {
     if (existing != null) {
+      final quran = await VoweledQuran.load();
+      if (!mounted) return;
+      final existingLabel = FavoritesStore.voweledLabelOf(existing, quran) ?? existing.label;
       final replace = await showDialog<bool>(
         context: context,
         // A dismissible barrier is an invisible full-screen stop for TalkBack;
@@ -448,7 +562,7 @@ class SubPageState extends State<SubPage> {
           // a focused button would make TalkBack skip it.
           content: Focus(
             autofocus: true,
-            child: Text('سيتم استبدال: ${existing.label}',
+            child: Text('سيتم استبدال: $existingLabel',
                 style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           ),
           actions: [
@@ -480,6 +594,7 @@ class SubPageState extends State<SubPage> {
 
   Future<void> _showFavoritesPicker() async {
     final entries = await FavoritesStore.load();
+    final quran = await VoweledQuran.load();
     if (!mounted) return;
     await showAppDialog<void>(
       context,
@@ -491,7 +606,7 @@ class SubPageState extends State<SubPage> {
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: AppButton(
-                label: FavoritesStore.labelFor(entries, slot),
+                label: FavoritesStore.labelFor(entries, slot, quran: quran),
                 expand: true,
                 fontSize: 18,
                 minHeight: 56,
@@ -671,6 +786,11 @@ class SubPageState extends State<SubPage> {
                       showTextActionsDialog(context,
                           title: 'التفسير', source: tafseerValue);
                     },
+                  ),
+                  AppButton(
+                    label: 'تغيير القارئ لهذه الآية',
+                    fontSize: 20,
+                    onPressed: _chooseAyaReader,
                   ),
                   AppButton(
                     label: 'إضافة إلى المفضلات',
