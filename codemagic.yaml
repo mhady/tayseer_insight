@@ -8,17 +8,17 @@ workflows:
     integrations:
       # Must equal the name given to the API key in Codemagic
       # (Team integrations > Developer Portal).
-      app_store_connect: tayseer_asc_key
+      app_store_connect: lughzalyawm
     environment:
       flutter: 3.50.0
       xcode: latest
       cocoapods: default
       ios_signing:
         distribution_type: app_store
-        bundle_identifier: com.isgapps.tayseerInsight
+        bundle_identifier: com.isgapps.tayseerinsight
       vars:
-        # TODO: the numeric "Apple ID" from App Store Connect > App Information.
-        APP_APPLE_ID: "0000000000"
+        # The numeric "Apple ID" from App Store Connect > App Information.
+        APP_APPLE_ID: "1500563319"
     # No "triggering" section: builds start only from the "Start new build" button.
     scripts:
       - name: Check configuration

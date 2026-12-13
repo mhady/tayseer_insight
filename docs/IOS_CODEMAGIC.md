@@ -1,24 +1,22 @@
 # Publishing to iOS with Codemagic
 
-Bundle ID: `com.isgapps.tayseerInsight`. Build config: `codemagic.yaml`.
+Bundle ID: `com.isgapps.tayseerinsight`. Build config: `codemagic.yaml`.
 
 ## One-time setup
 
 ### 1. Apple
 Needs a paid Apple Developer Program membership.
 
-1. developer.apple.com > Certificates, Identifiers & Profiles > Identifiers > **+** > App IDs > App.
-   Explicit bundle ID: `com.isgapps.tayseerInsight`. No extra capabilities are needed.
-2. App Store Connect > Apps > **+** > New App: iOS, language Arabic, the bundle ID above, any unique SKU.
-3. In the app's **App Information**, copy the numeric **Apple ID** into `APP_APPLE_ID` in `codemagic.yaml`.
-4. App Store Connect > Users and Access > Integrations > App Store Connect API > **+**.
-   Access: **App Manager**. Download the `.p8` file (possible only once) and note the Key ID and Issuer ID.
-   Never commit the `.p8` file.
+1. The App ID `com.isgapps.tayseerinsight` (all lowercase) already exists in the developer account.
+2. The app already exists in App Store Connect with Apple ID `1500563319` (`APP_APPLE_ID` in `codemagic.yaml`).
+3. If a version is already on the store, `version:` in `pubspec.yaml` must be higher than it.
+4. The existing App Store Connect API key `lughzalyawm`, already saved in Codemagic, is used.
+   It must belong to the same Apple team and have **App Manager** access (or higher).
 
 ### 2. Codemagic
 1. Sign in at codemagic.io with GitHub and add the `tayseer_insight` repository as a Flutter app.
-2. Team settings > Team integrations > Developer Portal > add key. Name it exactly `tayseer_asc_key`,
-   enter the Issuer ID and Key ID, and upload the `.p8`.
+2. Team settings > Team integrations > Developer Portal: check that the key `lughzalyawm` is listed.
+   The name must match `app_store_connect:` in `codemagic.yaml` exactly.
 3. Team settings > codemagic.yaml settings > Code signing identities > iOS certificates >
    **Generate certificate**: type Apple Distribution, using that key. Download and keep a copy.
 4. developer.apple.com > Profiles > **+** > App Store Connect distribution: choose the App ID and
