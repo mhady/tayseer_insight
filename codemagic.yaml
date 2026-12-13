@@ -1,0 +1,58 @@
+# iOS release build: signs, uploads to App Store Connect, appears in TestFlight.
+# Setup steps: docs/IOS_CODEMAGIC.md
+workflows:
+  ios-release:
+    name: iOS - TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      # Must equal the name given to the API key in Codemagic
+      # (Team integrations > Developer Portal).
+      app_store_connect: tayseer_asc_key
+    environment:
+      flutter: 3.50.0
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.isgapps.tayseerInsight
+      vars:
+        # TODO: the numeric "Apple ID" from App Store Connect > App Information.
+        APP_APPLE_ID: "0000000000"
+    # No "triggering" section: builds start only from the "Start new build" button.
+    scripts:
+      - name: Check configuration
+        script: |
+          if [ "$APP_APPLE_ID" = "0000000000" ]; then
+            echo "Set APP_APPLE_ID in codemagic.yaml (App Store Connect > App Information > Apple ID)"
+            exit 1
+          fi
+      - name: Get packages
+        script: flutter pub get --enforce-lockfile
+      - name: Apply signing profiles
+        script: xcode-project use-profiles
+      - name: Build IPA
+        script: |
+          # Version name and starting build number come from pubspec.yaml.
+          # If TestFlight already has that build number or higher, use the next one.
+          BUILD=$(sed -n 's/^version:.*+\([0-9][0-9]*\).*/\1/p' pubspec.yaml)
+          LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_APPLE_ID" || true)
+          case "$LATEST" in
+            ''|*[!0-9]*) echo "No earlier TestFlight build number found" ;;
+            *) if [ "$LATEST" -ge "$BUILD" ]; then BUILD=$((LATEST + 1)); fi ;;
+          esac
+          echo "Build number: $BUILD"
+          flutter build ipa --release \
+            --build-number="$BUILD" \
+            --export-options-plist="$HOME/export_options.plist"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        # The upload alone makes the build available to internal testers.
+        # true = also send it to Apple's beta review for external testers.
+        submit_to_testflight: false
+        # Release to the store by hand from App Store Connect.
+        submit_to_app_store: false
