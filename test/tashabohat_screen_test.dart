@@ -71,6 +71,25 @@ void main() {
     expect([args.sora, args.aya], ['011', '050']);
   });
 
+  testWidgets('an ayah in two groups shows both, one after the other', (tester) async {
+    tester.view.physicalSize = const Size(900, 6000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final h = Harness({'tashabohat': (_) => const Tashabohat()});
+    await tester.pumpWidget(h.app);
+    await h.open(tester, 'tashabohat', arguments: const TashabohatArgs(sura: 5, aya: 40));
+    await waitFor(tester, find.text('ألم تعلم أن'));
+
+    final first = tester.getTopLeft(find.text('ألم تعلم أن')).dy;
+    final second = tester.getTopLeft(find.text('يغفر لمن يشاء ويعذب من يشاء')).dy;
+    expect(first, lessThan(second));
+    expect(find.text('المتشابهات (4)'), findsOneWidget);
+    expect(find.text('المتشابهات (6)'), findsOneWidget);
+    // the current ayah is marked in each of its groups
+    expect(find.textContaining('الآية الحالية: المَائِدَة 40'), findsNWidgets(2));
+  });
+
   testWidgets('TalkBack: every ayah is its own named button, and no stray hints',
       (tester) async {
     final handle = tester.ensureSemantics();

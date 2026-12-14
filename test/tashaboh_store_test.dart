@@ -72,6 +72,16 @@ void main() {
       expect(index.countFor(1, 1), 0);
     });
 
+    test('المائدة 40 is in both of its groups: ألم تعلم أن, and يغفر لمن يشاء', () async {
+      final index = await TashabohStore.index();
+      final texts = index.groupsFor(5, 40).map((g) => g.text).toList();
+      expect(texts, ['ألم تعلم أن', 'يغفر لمن يشاء ويعذب من يشاء']);
+      // 4 + 6 ayat, the ayah itself counted once
+      expect(index.countFor(5, 40), 9);
+      // the typo of the old list: النساء 40 is not part of it
+      expect(index.groupsFor(4, 40), isEmpty);
+    });
+
     test('every bundled entry is valid', () async {
       final raw = jsonDecode(File('assets/data/tashaboh.json').readAsStringSync()) as List;
       expect((await TashabohStore.index()).groups, hasLength(raw.length));
